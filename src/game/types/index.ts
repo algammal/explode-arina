@@ -68,6 +68,7 @@ export type AIState =
   | 'PATROL'
   | 'CHASE'
   | 'PLACE_BOMB'
+  | 'BREAK_WALL'
   | 'ESCAPE'
   | 'AVOID_EXPLOSION'
   | 'DEAD';

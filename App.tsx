@@ -1,17 +1,33 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, SafeAreaView } from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
 import { Controls } from './src/components/Controls';
 
 export default function App() {
+  // Bumping matchKey remounts GameCanvas, which rebuilds gameState from scratch —
+  // including a freshly randomized arena — for every new match.
+  const [matchKey, setMatchKey] = useState(0);
+  const [hasBombControl, setHasBombControl] = useState(false);
+
+  const handleMatchEnd = useCallback(() => {
+    setHasBombControl(false);
+    setMatchKey(k => k + 1);
+  }, []);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.gameArea}>
-        <GameCanvas />
+        <GameCanvas
+          key={matchKey}
+          characterId="shadow-ninja"
+          arenaId="ancient-temple"
+          onMatchEnd={handleMatchEnd}
+          onHasBombControlChange={setHasBombControl}
+        />
       </View>
       <View style={styles.controlsArea}>
-        <Controls />
+        <Controls hasBombControl={hasBombControl} />
       </View>
       <StatusBar style="auto" />
     </SafeAreaView>

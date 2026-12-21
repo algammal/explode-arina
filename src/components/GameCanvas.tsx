@@ -27,17 +27,24 @@ const PICKUP_LABEL: Record<PickupType, string> = {
   EXTRA_BOMB:   '+1 Bomb',
 };
 
+// Characters render larger than their grid tile for a chunkier arcade look;
+// collision/logic stays tile-based, only the visual box is scaled & centered.
+const SPRITE_SCALE = 1.3;
+
 interface Props {
   characterId: string;
   arenaId: string;
   onMatchEnd: (result: 'VICTORY' | 'GAME_OVER', xp: number) => void;
+  onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, onHasBombControlChange }) => {
   const windowWidth = Dimensions.get('window').width;
   const cellSize = Math.floor(windowWidth / CONFIG.GRID_WIDTH);
   const gridPixelWidth  = cellSize * CONFIG.GRID_WIDTH;
   const gridPixelHeight = cellSize * CONFIG.GRID_HEIGHT;
+  const entitySize = cellSize * SPRITE_SCALE;
+  const entityOffset = (cellSize - entitySize) / 2;
 
   const [tick, setTick] = useState(0);
   const [status, setStatus] = useState(gameState.status);
@@ -48,13 +55,17 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
   const prevPickupCount = useRef(gameState.pickups.length);
   const levelUpShown = useRef(false);
   const matchEndFired = useRef(false);
+  const prevHasBombControl = useRef(gameState.player.hasBombControl);
 
   // Reset game when characterId / arenaId change
   useEffect(() => {
     resetGameState(characterId, arenaId);
     matchEndFired.current = false;
     levelUpShown.current = false;
+    prevHasBombControl.current = gameState.player.hasBombControl;
+    onHasBombControlChange?.(gameState.player.hasBombControl);
     setStatus(gameState.status);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [characterId, arenaId]);
 
   // Game loop
@@ -85,6 +96,12 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
         // instead just show generic "Got pickup!"
       }
       prevPickupCount.current = gameState.pickups.length;
+
+      // Bomb-control pickup → surface to parent so the detonate button can appear
+      if (gameState.player.hasBombControl !== prevHasBombControl.current) {
+        prevHasBombControl.current = gameState.player.hasBombControl;
+        onHasBombControlChange?.(gameState.player.hasBombControl);
+      }
 
       // Level-up notification
       if (gameState.progression.pendingLevelUp && !levelUpShown.current) {
@@ -117,7 +134,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
 
   const arenaTheme = ARENAS.find(a => a.id === arenaId)?.theme ?? ARENAS[0].theme;
   const playerChar = CHARACTERS.find(c => c.id === gameState.player.characterId) ?? CHARACTERS[0];
-  const enemyChar  = CHARACTERS[2]; // enemy always uses Cyber Warrior look
+  const enemyChar  = CHARACTERS.find(c => c.id === 'void-specter') ?? CHARACTERS[2]; // enemy uses the Witch sprite pack
 
   return (
     <View style={styles.wrapper}>
@@ -227,10 +244,10 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
             style={[
               styles.entity,
               {
-                left: gameState.player.position.x * cellSize + 2,
-                top: gameState.player.position.y * cellSize + 2,
-                width: cellSize - 4,
-                height: cellSize - 4,
+                left: gameState.player.position.x * cellSize + entityOffset,
+                top: gameState.player.position.y * cellSize + entityOffset,
+                width: entitySize,
+                height: entitySize,
                 opacity: Date.now() < gameState.player.damageFlashUntil
                   ? (Math.floor(Date.now() / 120) % 2 === 0 ? 0.25 : 1)
                   : 1,
@@ -241,7 +258,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
               character={playerChar}
               state={gameState.player.animState}
               facing={gameState.player.facingDirection}
-              size={cellSize - 4}
+              size={entitySize}
               damageFlash={false}
             />
           </View>
@@ -256,10 +273,10 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
               style={[
                 styles.entity,
                 {
-                  left: enemy.position.x * cellSize + 2,
-                  top: enemy.position.y * cellSize + 2,
-                  width: cellSize - 4,
-                  height: cellSize - 4,
+                  left: enemy.position.x * cellSize + entityOffset,
+                  top: enemy.position.y * cellSize + entityOffset,
+                  width: entitySize,
+                  height: entitySize,
                 },
               ]}
             >
@@ -267,7 +284,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd }
                 character={enemyChar}
                 state={enemy.animState}
                 facing={enemy.facingDirection}
-                size={cellSize - 4}
+                size={entitySize}
               />
             </View>
           );

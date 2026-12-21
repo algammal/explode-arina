@@ -1,7 +1,7 @@
 import { gameState } from './GameState';
 import { inputState } from './Input';
 import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
-import { CellType, Bomb, Direction, Pickup, PickupType } from '../types';
+import { CellType, Bomb, Direction, Enemy, Pickup, PickupType } from '../types';
 import { tickAI } from './AISystem';
 
 // ─── Movement helpers ─────────────────────────────────────────────────────────
@@ -73,6 +73,16 @@ function applyPickup(pickup: Pickup) {
     case 'EXTRA_BOMB':   p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS); break;
   }
   awardXP(XP_AWARDS.COLLECT_PICKUP);
+}
+
+/** Enemy equivalent of applyPickup — Enemy has no lives/hasBombControl fields, so those two types are just consumed. */
+function applyEnemyPickup(enemy: Enemy, pickup: Pickup) {
+  switch (pickup.type) {
+    case 'BOMB_RANGE': enemy.bombRange = Math.min(enemy.bombRange + 1, CONFIG.MAX_BOMB_RANGE); break;
+    case 'SPEED':      enemy.speed = Math.min(enemy.speed + 0.8, CONFIG.MAX_SPEED); break;
+    case 'EXTRA_BOMB': enemy.maxBombs = Math.min(enemy.maxBombs + 1, CONFIG.MAX_BOMBS); break;
+    default: break;
+  }
 }
 
 // ─── Explosion ────────────────────────────────────────────────────────────────
@@ -298,6 +308,18 @@ export function update(dtMs: number) {
       const pk = gameState.pickups[i];
       if (pk.position.x === px && pk.position.y === py) {
         applyPickup(pk);
+        gameState.pickups.splice(i, 1);
+      }
+    }
+  }
+  for (const enemy of gameState.enemies) {
+    if (enemy.isDead) continue;
+    const ex = Math.round(enemy.position.x);
+    const ey = Math.round(enemy.position.y);
+    for (let i = gameState.pickups.length - 1; i >= 0; i--) {
+      const pk = gameState.pickups[i];
+      if (pk.position.x === ex && pk.position.y === ey) {
+        applyEnemyPickup(enemy, pk);
         gameState.pickups.splice(i, 1);
       }
     }

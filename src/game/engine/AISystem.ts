@@ -91,6 +91,34 @@ function isWalkable(x: number, y: number, ignoreBombs = false): boolean {
   return true;
 }
 
+/**
+ * BFS over empty, reachable cells from `from`; returns the first destructible
+ * BLOCK found touching that reachable region, plus the empty tile to bomb it
+ * from. Lets a walled-in enemy find its way out instead of idling forever.
+ */
+function findNearestDestructible(from: GridPosition): { standTile: GridPosition; blockPos: GridPosition } | null {
+  const visited = new Set<string>([key(from.x, from.y)]);
+  const queue: GridPosition[] = [from];
+  const DIRS: [number, number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const [dx, dy] of DIRS) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (nx < 0 || nx >= CONFIG.GRID_WIDTH || ny < 0 || ny >= CONFIG.GRID_HEIGHT) continue;
+      if (gameState.arena[ny][nx] === CellType.BLOCK) {
+        return { standTile: cur, blockPos: { x: nx, y: ny } };
+      }
+      const nk = key(nx, ny);
+      if (visited.has(nk) || !isWalkable(nx, ny, true)) continue;
+      visited.add(nk);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return null;
+}
+
 function manhattan(a: GridPosition, b: GridPosition): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
@@ -146,20 +174,31 @@ export function tickAI(enemy: Enemy, now: number): void {
   }
 
   // ── State transitions ──────────────────────────────────────────────────────
+  const canBomb = enemy.activeBombs < enemy.maxBombs &&
+    (now - enemy.lastBombTime) > CONFIG.ENEMY_BOMB_COOLDOWN;
+
   if (inDanger) {
     enemy.aiState = 'AVOID_EXPLOSION';
   } else if (enemy.aiState === 'ESCAPE') {
     // Stay in ESCAPE until we're safe
     if (!inDanger) enemy.aiState = 'PATROL';
+  } else if (enemy.aiState === 'BREAK_WALL') {
+    // Stay here; the block below handles arrival and bombing.
   } else {
     const dist = manhattan(ePos, pPos);
-    if (dist <= 1 && enemy.activeBombs < enemy.maxBombs &&
-        (now - enemy.lastBombTime) > CONFIG.ENEMY_BOMB_COOLDOWN) {
+    if (dist <= 1 && canBomb) {
       enemy.aiState = 'PLACE_BOMB';
-    } else if (dist <= 5) {
-      enemy.aiState = 'CHASE';
     } else {
-      enemy.aiState = 'PATROL';
+      const pathToPlayer = bfs(ePos, pPos, (x, y) => isWalkable(x, y) && !danger.has(key(x, y)));
+      const walledIn = pathToPlayer.length === 0 && dist > 1;
+      const nearestBlock = walledIn && canBomb ? findNearestDestructible(ePos) : null;
+      if (nearestBlock) {
+        // No route to the player — free the enemy by bombing a nearby wall.
+        enemy.aiState = 'BREAK_WALL';
+        enemy.pathTarget = nearestBlock.standTile;
+      } else {
+        enemy.aiState = dist <= 5 ? 'CHASE' : 'PATROL';
+      }
     }
   }
 
@@ -200,6 +239,55 @@ export function tickAI(enemy: Enemy, now: number): void {
     }
   }
 
+  // ── BREAK_WALL — arrived at the staging tile, bomb the adjacent block ─────
+  if (
+    enemy.aiState === 'BREAK_WALL' &&
+    enemy.pathTarget &&
+    ePos.x === enemy.pathTarget.x &&
+    ePos.y === enemy.pathTarget.y
+  ) {
+    const dirs: [number, number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+    const stillThere = dirs.some(([dx, dy]) => {
+      const bx = ePos.x + dx;
+      const by = ePos.y + dy;
+      return bx >= 0 && bx < CONFIG.GRID_WIDTH && by >= 0 && by < CONFIG.GRID_HEIGHT &&
+        gameState.arena[by][bx] === CellType.BLOCK;
+    });
+
+    if (!stillThere) {
+      // Something else destroyed it already — resume normal behavior.
+      enemy.aiState = 'PATROL';
+      enemy.pathTarget = null;
+    } else if (canBomb) {
+      const tempDanger = new Set(danger);
+      tempDanger.add(key(ePos.x, ePos.y));
+      for (const [dx, dy] of dirs) {
+        for (let r = 1; r <= enemy.bombRange; r++) {
+          const bx = ePos.x + dx * r;
+          const by = ePos.y + dy * r;
+          if (!isWalkable(bx, by, true)) break;
+          tempDanger.add(key(bx, by));
+        }
+      }
+      const safeEscape = findSafeCell(ePos, tempDanger);
+      if (safeEscape) {
+        gameState.bombs.push({
+          id: `bomb-e-${now}`,
+          position: { ...ePos },
+          timer: CONFIG.BOMB_TIMER,
+          explosionRange: enemy.bombRange,
+          owner: 'enemy',
+          controlled: false,
+        });
+        enemy.activeBombs++;
+        enemy.lastBombTime = now;
+        enemy.aiState = 'ESCAPE';
+        enemy.pathTarget = safeEscape;
+        enemy.animState = 'place_bomb';
+      }
+    }
+  }
+
   // ── Choose next tile ───────────────────────────────────────────────────────
   let nextStep: GridPosition | null = null;
 
@@ -209,7 +297,7 @@ export function tickAI(enemy: Enemy, now: number): void {
       const path = bfs(ePos, safe, (x, y) => isWalkable(x, y, false));
       nextStep = path[0] ?? null;
     }
-  } else if (enemy.aiState === 'CHASE' || enemy.aiState === 'PATROL') {
+  } else if (enemy.aiState === 'CHASE' || enemy.aiState === 'PATROL' || enemy.aiState === 'BREAK_WALL') {
     const goal = enemy.aiState === 'CHASE' ? pPos : (enemy.pathTarget ?? pPos);
     const path = bfs(ePos, goal, (x, y) => {
       if (!isWalkable(x, y)) return false;
