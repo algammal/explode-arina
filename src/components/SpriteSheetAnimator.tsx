@@ -46,7 +46,10 @@ export const SpriteSheetAnimator: React.FC<Props> = ({ animation, size, fps = 12
     };
   }, [frameCount, fps]);
 
-  const frame = data.frames[frameKeys[frameIndex]];
+  // Modulo guards against the one-render window where `frameIndex` still holds
+  // a value from the previous animation (effects run after render, so a switch
+  // to an animation with fewer frames can briefly leave frameIndex out of range).
+  const frame = data.frames[frameKeys[frameIndex % frameCount]];
   const scale = size / frame.w;
 
   return (
