@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import { CharacterData } from '../game/config/characters';
+import { CHARACTER_SPRITES } from '../game/assets/characterSprites';
+import { SpriteSheetAnimator } from './SpriteSheetAnimator';
 
 interface Props {
   character: CharacterData;
@@ -10,7 +12,7 @@ interface Props {
   damageFlash?: boolean;
 }
 
-/** View-based character sprite. Replace emoji/View body with Image sprites when assets are ready. */
+/** Renders real sprite-sheet art when the character has a pack; falls back to the emoji/View body otherwise. */
 export const CharacterSprite: React.FC<Props> = ({
   character,
   state = 'idle',
@@ -19,11 +21,37 @@ export const CharacterSprite: React.FC<Props> = ({
   damageFlash = false,
 }) => {
   const opacity = damageFlash ? 0.3 : 1;
+  const spriteSet = character.spriteKey ? CHARACTER_SPRITES[character.spriteKey] : undefined;
 
-  // Rotate body based on facing for walk states
-  const faceEmoji: Record<string, string> = {
-    UP: '⬆️', DOWN: '⬇️', LEFT: '⬅️', RIGHT: '➡️',
-  };
+  if (spriteSet) {
+    const animKey = state === 'walk' ? 'walk' : 'idle';
+    const mirror = facing === 'LEFT';
+    const direction = facing === 'LEFT' ? 'RIGHT' : facing;
+    const animation = spriteSet[animKey][direction as 'UP' | 'DOWN' | 'RIGHT'];
+
+    return (
+      <View style={[styles.sprite, { width: size, height: size, opacity }]}>
+        <SpriteSheetAnimator
+          animation={animation}
+          size={size}
+          fps={animKey === 'walk' ? 14 : 8}
+          mirror={mirror}
+        />
+        {state === 'damage' && (
+          <View style={[StyleSheet.absoluteFill, styles.damageTint, { borderRadius: size * 0.22 }]} />
+        )}
+        {state === 'place_bomb' && (
+          <Text style={[styles.stateIndicator, { fontSize: size * 0.25 }]}>💣</Text>
+        )}
+        {state === 'dead' && (
+          <Text style={[styles.emoji, { fontSize: size * 0.35 }]}>💀</Text>
+        )}
+        {state === 'victory' && (
+          <Text style={[styles.emoji, { fontSize: size * 0.35 }]}>🏆</Text>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.sprite, { width: size, height: size, opacity }]}>
@@ -68,6 +96,9 @@ const styles = StyleSheet.create({
   sprite: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  damageTint: {
+    backgroundColor: 'rgba(255,0,0,0.35)',
   },
   body: {
     alignItems: 'center',

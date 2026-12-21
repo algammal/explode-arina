@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   miniStatIcon: { fontSize: 9 },
   miniStatValue: { color: '#ddd', fontSize: 9, fontWeight: '700' },
   lockOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.6)',
     alignItems: 'center',
     justifyContent: 'center',

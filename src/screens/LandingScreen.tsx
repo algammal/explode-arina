@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   bg: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
   logoContainer: {

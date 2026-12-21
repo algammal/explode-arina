@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   },
   miniCell: { width: 10, height: 10, margin: 0.5 },
   glowOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   cardInfo: { flex: 1, padding: 12 },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   },
   selectedText: { color: '#fff', fontWeight: '900', fontSize: 12 },
   lockOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   footer: {

@@ -12,6 +12,8 @@ export interface CharacterData {
   /** Body color for the View-based renderer */
   color: string;
   borderColor: string;
+  /** Sprite-sheet pack key (src/components/charecters/<key>) — omitted falls back to emoji/color body */
+  spriteKey?: 'ninja' | 'witch';
   rarity: CharacterRarity;
   unlocked: boolean;
   price: number;          // coins (0 = free)
@@ -30,6 +32,7 @@ export const CHARACTERS: CharacterData[] = [
     emoji: '🥷',
     color: '#6366f1',
     borderColor: '#4338ca',
+    spriteKey: 'ninja',
     rarity: 'common',
     unlocked: true,
     price: 0,
@@ -94,6 +97,7 @@ export const CHARACTERS: CharacterData[] = [
     emoji: '👻',
     color: '#a855f7',
     borderColor: '#9333ea',
+    spriteKey: 'witch',
     rarity: 'legendary',
     unlocked: false,
     price: 1000,
