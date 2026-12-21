@@ -297,6 +297,7 @@ export function update(dtMs: number) {
   if (allDead && gameState.enemies.length > 0 && gameState.status === 'PLAYING') {
     awardXP(XP_AWARDS.WIN_MATCH);
     gameState.status = 'VICTORY';
+    player.animState = 'victory';
   }
 
   // ── Pickup collection ──────────────────────────────────────────────────────

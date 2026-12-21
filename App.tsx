@@ -1,28 +1,69 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, SafeAreaView } from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
 import { Controls } from './src/components/Controls';
+import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
+import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
+import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
+
+type AppScreen = 'HOME' | 'GAME';
 
 export default function App() {
-  // Bumping matchKey remounts GameCanvas, which rebuilds gameState from scratch —
-  // including a freshly randomized arena — for every new match.
-  const [matchKey, setMatchKey] = useState(0);
+  const [screen, setScreen] = useState<AppScreen>('HOME');
+  // Bumping roundKey remounts GameCanvas, which rebuilds gameState from scratch —
+  // including a freshly randomized arena — for every new round.
+  const [roundKey, setRoundKey] = useState(0);
   const [hasBombControl, setHasBombControl] = useState(false);
+  const [matchProgress, setMatchProgress] = useState<MatchProgress>(createMatchProgress());
+  const [stats, setStats] = useState<LifetimeStats>({ matchesWon: 0, matchesLost: 0 });
+  const [lastResult, setLastResult] = useState<LastMatchResult | null>(null);
 
-  const handleMatchEnd = useCallback(() => {
-    setHasBombControl(false);
-    setMatchKey(k => k + 1);
+  useEffect(() => {
+    loadStats().then(setStats);
   }, []);
+
+  const handleStart = useCallback(() => {
+    setMatchProgress(createMatchProgress());
+    setHasBombControl(false);
+    setLastResult(null);
+    setRoundKey(k => k + 1);
+    setScreen('GAME');
+  }, []);
+
+  const handleRoundEnd = useCallback((result: 'VICTORY' | 'GAME_OVER') => {
+    const { progress, matchWinner } = advanceMatch(matchProgress, result === 'VICTORY' ? 'PLAYER' : 'ENEMY');
+    setMatchProgress(progress);
+    setHasBombControl(false);
+
+    if (matchWinner) {
+      const won = matchWinner === 'PLAYER';
+      recordMatchResult(won).then(setStats);
+      setLastResult({ won, leg: progress.leg, legScore: progress.legScore });
+      setScreen('HOME');
+    } else {
+      setRoundKey(k => k + 1); // next round, same match
+    }
+  }, [matchProgress]);
+
+  if (screen === 'HOME') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <HomeScreen stats={stats} lastResult={lastResult} onStart={handleStart} />
+        <StatusBar style="auto" />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.gameArea}>
         <GameCanvas
-          key={matchKey}
+          key={roundKey}
           characterId="shadow-ninja"
           arenaId="ancient-temple"
-          onMatchEnd={handleMatchEnd}
+          matchProgress={matchProgress}
+          onRoundEnd={handleRoundEnd}
           onHasBombControlChange={setHasBombControl}
         />
       </View>

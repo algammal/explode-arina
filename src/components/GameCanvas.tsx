@@ -10,6 +10,8 @@ import { ARENAS } from '../game/config/arenas';
 import { CHARACTERS } from '../game/config/characters';
 import { CharacterSprite } from './CharacterSprite';
 import { HUD } from './HUD';
+import { MatchProgress } from '../game/engine/MatchProgress';
+import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
 const PICKUP_ICONS: Record<PickupType, string> = {
   EXTRA_LIFE:   '❤️',
@@ -34,11 +36,12 @@ const SPRITE_SCALE = 1.5;
 interface Props {
   characterId: string;
   arenaId: string;
-  onMatchEnd: (result: 'VICTORY' | 'GAME_OVER', xp: number) => void;
+  matchProgress: MatchProgress;
+  onRoundEnd: (result: 'VICTORY' | 'GAME_OVER', xp: number) => void;
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgress, onRoundEnd, onHasBombControlChange }) => {
   const windowWidth = Dimensions.get('window').width;
   const cellSize = Math.floor(windowWidth / CONFIG.GRID_WIDTH);
   const gridPixelWidth  = cellSize * CONFIG.GRID_WIDTH;
@@ -122,7 +125,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, 
       if ((s === 'VICTORY' || s === 'GAME_OVER') && !matchEndFired.current) {
         matchEndFired.current = true;
         // Slight delay so the final frame renders
-        setTimeout(() => onMatchEnd(s, gameState.progression.xpEarnedThisMatch), 1200);
+        setTimeout(() => onRoundEnd(s, gameState.progression.xpEarnedThisMatch), 1200);
       }
 
       frameId = requestAnimationFrame(loop);
@@ -141,6 +144,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, 
       <HUD
         player={gameState.player}
         progression={gameState.progression}
+        matchProgress={matchProgress}
         themeColor={arenaTheme.ambientGlow}
       />
 
@@ -225,7 +229,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, 
 
         {/* Pickups */}
         {gameState.pickups.map(pickup => (
-          <PickupView key={pickup.id} pickup={pickup} cellSize={cellSize} glowColor={arenaTheme.ambientGlow} />
+          <PickupView key={pickup.id} pickup={pickup} cellSize={cellSize} />
         ))}
 
         {/* Bombs */}
@@ -304,6 +308,15 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, 
           <View style={styles.overlay}>
             <Text style={[styles.countdownText, { color: arenaTheme.ambientGlow }]}>
               {gameState.countdown > 0 ? gameState.countdown : 'FIGHT!'}
+            </Text>
+          </View>
+        )}
+
+        {/* Game-end overlay — brief feedback before the next game (or round result) loads */}
+        {(status === 'VICTORY' || status === 'GAME_OVER') && (
+          <View style={styles.overlay}>
+            <Text style={[styles.countdownText, { color: status === 'VICTORY' ? '#10b981' : '#ff4444', fontSize: 40 }]}>
+              {status === 'VICTORY' ? 'GAME WON!' : 'GAME LOST'}
             </Text>
           </View>
         )}
@@ -408,10 +421,12 @@ const ExplosionView = React.memo(({ explosion, cellSize, glowColor }: {
   );
 });
 
-const PickupView = React.memo(({ pickup, cellSize, glowColor }: {
-  pickup: Pickup; cellSize: number; glowColor: string;
-}) => {
+const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize: number }) => {
   const floatAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const color = PICKUP_COLORS[pickup.type];
+  const badgeSize = cellSize - 8;
+
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
@@ -419,8 +434,14 @@ const PickupView = React.memo(({ pickup, cellSize, glowColor }: {
         Animated.timing(floatAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
       ]),
     ).start();
+    Animated.loop(
+      Animated.timing(pulseAnim, { toValue: 1, duration: 1100, useNativeDriver: true }),
+    ).start();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const ringScale = pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.7] });
+  const ringOpacity = pulseAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.5, 0.15, 0] });
 
   return (
     <Animated.View
@@ -429,24 +450,45 @@ const PickupView = React.memo(({ pickup, cellSize, glowColor }: {
         {
           left: pickup.position.x * cellSize + 4,
           top:  pickup.position.y * cellSize + 4,
-          width: cellSize - 8,
-          height: cellSize - 8,
-          backgroundColor: 'rgba(255,255,255,0.1)',
-          borderRadius: (cellSize - 8) / 2,
-          borderWidth: 1.5,
-          borderColor: glowColor,
-          justifyContent: 'center',
-          alignItems: 'center',
+          width: badgeSize,
+          height: badgeSize,
           transform: [{ translateY: floatAnim }],
-          shadowColor: glowColor,
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 0.8,
-          shadowRadius: 8,
-          elevation: 6,
         },
       ]}
     >
-      <Text style={{ fontSize: cellSize * 0.4 }}>{PICKUP_ICONS[pickup.type]}</Text>
+      {/* Pulsing ring — reinforces "collect me" on top of the color/icon coding */}
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: badgeSize,
+          height: badgeSize,
+          borderRadius: badgeSize / 2,
+          borderWidth: 1.5,
+          borderColor: color,
+          opacity: ringOpacity,
+          transform: [{ scale: ringScale }],
+        }}
+      />
+      <View
+        style={{
+          width: badgeSize,
+          height: badgeSize,
+          borderRadius: badgeSize / 2,
+          backgroundColor: `${color}26`,
+          borderWidth: 1.5,
+          borderColor: color,
+          justifyContent: 'center',
+          alignItems: 'center',
+          shadowColor: color,
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: 0.9,
+          shadowRadius: 8,
+          elevation: 6,
+        }}
+      >
+        <Text style={{ fontSize: cellSize * 0.4 }}>{PICKUP_ICONS[pickup.type]}</Text>
+      </View>
     </Animated.View>
   );
 });

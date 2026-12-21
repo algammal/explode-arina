@@ -18,9 +18,12 @@ export const Controls: React.FC<Props> = ({
 
       {/* Action buttons */}
       <View style={styles.actionContainer}>
-        {/* Bomb button */}
+        {/* Bomb button — onPressIn fires on touch-down, so a slight finger drift
+            during the tap (common while the other hand works the joystick) can't
+            silently cancel it the way onPress's release-inside-bounds check would. */}
         <Pressable
-          onPress={requestBombPlacement}
+          onPressIn={requestBombPlacement}
+          hitSlop={16}
           style={({ pressed }) => [styles.bombBtn, pressed && styles.bombBtnPressed]}
         >
           <Text style={styles.bombEmoji}>💣</Text>
@@ -30,7 +33,8 @@ export const Controls: React.FC<Props> = ({
         {/* Detonate button — only shown when player has bomb control */}
         {hasBombControl && (
           <Pressable
-            onPress={requestDetonate}
+            onPressIn={requestDetonate}
+            hitSlop={16}
             style={({ pressed }) => [styles.detonateBtn, pressed && styles.detonateBtnPressed]}
           >
             <Text style={styles.bombEmoji}>🎯</Text>

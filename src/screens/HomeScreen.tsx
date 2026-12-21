@@ -1,0 +1,140 @@
+import React from 'react';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { LifetimeStats } from '../game/engine/Stats';
+import { LegScore } from '../game/engine/MatchProgress';
+
+export interface LastMatchResult {
+  won: boolean;
+  leg: 1 | 2 | 3;
+  legScore: LegScore;
+}
+
+interface Props {
+  stats: LifetimeStats;
+  lastResult?: LastMatchResult | null;
+  onStart: () => void;
+}
+
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, onStart }) => {
+  const totalMatches = stats.matchesWon + stats.matchesLost;
+  const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.logoEmoji}>💥</Text>
+      <Text style={styles.title}>EXPLODE ARENA</Text>
+
+      {lastResult && (
+        <View style={[styles.resultBanner, lastResult.won ? styles.resultWon : styles.resultLost]}>
+          <Text style={styles.resultEmoji}>{lastResult.won ? '🏆' : '💀'}</Text>
+          <View>
+            <Text style={styles.resultText}>{lastResult.won ? 'YOU WON THE MATCH!' : 'YOU LOST THE MATCH'}</Text>
+            <Text style={styles.resultSub}>
+              Round {lastResult.leg} · {lastResult.legScore.playerWins} - {lastResult.legScore.enemyWins}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      <View style={styles.statsRow}>
+        <StatBox emoji="🏆" value={stats.matchesWon} label="WON" color="#10b981" />
+        <StatBox emoji="💀" value={stats.matchesLost} label="LOST" color="#ff4444" />
+        <StatBox emoji="🎯" value={`${winRate}%`} label="WIN RATE" color="#00d4ff" />
+      </View>
+
+      <Pressable
+        onPress={onStart}
+        style={({ pressed }) => [styles.startBtn, pressed && styles.startBtnPressed]}
+      >
+        <Text style={styles.startBtnText}>▶  START</Text>
+      </Pressable>
+
+      <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>
+    </View>
+  );
+};
+
+const StatBox: React.FC<{ emoji: string; value: string | number; label: string; color: string }> = ({
+  emoji, value, label, color,
+}) => (
+  <View style={[styles.statBox, { borderColor: `${color}55` }]}>
+    <Text style={styles.statEmoji}>{emoji}</Text>
+    <Text style={[styles.statValue, { color }]}>{value}</Text>
+    <Text style={styles.statLabel}>{label}</Text>
+  </View>
+);
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#07040e',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  logoEmoji: { fontSize: 56, marginBottom: 4 },
+  title: {
+    color: '#ff6b00',
+    fontSize: 32,
+    fontWeight: '900',
+    letterSpacing: 4,
+    marginBottom: 24,
+    textShadowColor: 'rgba(255,107,0,0.6)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 16,
+  },
+  resultBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    marginBottom: 24,
+    borderWidth: 1.5,
+  },
+  resultEmoji: { fontSize: 28 },
+  resultWon: { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: '#10b981' },
+  resultLost: { backgroundColor: 'rgba(255,68,68,0.15)', borderColor: '#ff4444' },
+  resultText: { color: '#fff', fontSize: 17, fontWeight: '900', letterSpacing: 0.5 },
+  resultSub: { color: 'rgba(255,255,255,0.6)', fontSize: 13, marginTop: 4, fontWeight: '600' },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 32,
+  },
+  statBox: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderWidth: 1.5,
+    minWidth: 84,
+  },
+  statEmoji: { fontSize: 18, marginBottom: 4 },
+  statValue: { fontSize: 24, fontWeight: '900' },
+  statLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 9, letterSpacing: 1.3, marginTop: 3, fontWeight: '700' },
+  startBtn: {
+    width: 200,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#ff6b00',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#ff6b00',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 20,
+    elevation: 10,
+    marginBottom: 20,
+  },
+  startBtnPressed: { transform: [{ scale: 0.95 }] },
+  startBtnText: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 3 },
+  rulesText: {
+    color: 'rgba(255,255,255,0.35)',
+    fontSize: 11,
+    textAlign: 'center',
+    lineHeight: 16,
+  },
+});

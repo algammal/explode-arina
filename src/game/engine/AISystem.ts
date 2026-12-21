@@ -18,11 +18,26 @@ import { gameState } from './GameState';
 
 function key(x: number, y: number) { return `${x},${y}`; }
 
-/** Returns the shortest path from `start` to `goal`, or [] if unreachable. */
+const DIR_OFFSETS: Record<Direction, [number, number]> = {
+  UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0],
+};
+
+/** Puts `preferred` first so BFS favors continuing the same direction when paths tie in length. */
+function orderedDirs(preferred?: Direction | null): [number, number][] {
+  const base: [number, number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+  if (!preferred) return base;
+  const [px, py] = DIR_OFFSETS[preferred];
+  return [[px, py], ...base.filter(([dx, dy]) => dx !== px || dy !== py)];
+}
+
+/** Returns the shortest path from `start` to `goal`, or [] if unreachable.
+ *  `preferredDir` only breaks ties between equally-short paths — it never
+ *  overrides a strictly shorter route. */
 export function bfs(
   start: GridPosition,
   goal: GridPosition,
   walkable: (x: number, y: number) => boolean,
+  preferredDir?: Direction | null,
 ): GridPosition[] {
   const startK = key(start.x, start.y);
   const goalK  = key(goal.x, goal.y);
@@ -32,7 +47,7 @@ export function bfs(
   const parent  = new Map<string, GridPosition>();
   const queue: GridPosition[] = [start];
 
-  const DIRS: [number, number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+  const DIRS = orderedDirs(preferredDir);
 
   while (queue.length) {
     const cur = queue.shift()!;
@@ -307,7 +322,7 @@ export function tickAI(enemy: Enemy, now: number): void {
       if (!isWalkable(x, y)) return false;
       if (danger.has(key(x, y))) return false;
       return true;
-    });
+    }, enemy.movingDirection);
     nextStep = path[0] ?? null;
 
     // Stuck recovery — pick any safe adjacent tile
