@@ -181,7 +181,10 @@ export function tickAI(enemy: Enemy, now: number): void {
     enemy.aiState = 'AVOID_EXPLOSION';
   } else if (enemy.aiState === 'ESCAPE') {
     // Stay in ESCAPE until we're safe
-    if (!inDanger) enemy.aiState = 'PATROL';
+    if (!inDanger) {
+      enemy.aiState = 'PATROL';
+      enemy.pathTarget = null; // otherwise PATROL keeps beelining for this stale escape point forever
+    }
   } else if (enemy.aiState === 'BREAK_WALL') {
     // Stay here; the block below handles arrival and bombing.
   } else {
@@ -198,6 +201,7 @@ export function tickAI(enemy: Enemy, now: number): void {
         enemy.pathTarget = nearestBlock.standTile;
       } else {
         enemy.aiState = dist <= 5 ? 'CHASE' : 'PATROL';
+        enemy.pathTarget = null; // always track the player directly here, never a stale target
       }
     }
   }

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, SafeAreaView } from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
 import { Controls } from './src/components/Controls';
+import { SpritePreloader } from './src/components/SpritePreloader';
 
 export default function App() {
   // Bumping matchKey remounts GameCanvas, which rebuilds gameState from scratch —
@@ -17,6 +18,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <SpritePreloader />
       <View style={styles.gameArea}>
         <GameCanvas
           key={matchKey}
