@@ -94,13 +94,3 @@ export const CHARACTER_SPRITES: Record<CharacterSpriteKey, CharacterSpriteSet> =
     },
   },
 };
-
-/** Every sheet in use, for warming RN's image cache once at startup instead of mid-match. */
-export function getAllSpriteSheets(): number[] {
-  const sheets: number[] = [];
-  for (const set of Object.values(CHARACTER_SPRITES)) {
-    for (const anim of Object.values(set.idle)) sheets.push(anim.sheet);
-    for (const anim of Object.values(set.walk)) sheets.push(anim.sheet);
-  }
-  return sheets;
-}

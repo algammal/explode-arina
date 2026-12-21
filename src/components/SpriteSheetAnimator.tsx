@@ -56,6 +56,7 @@ export const SpriteSheetAnimator: React.FC<Props> = ({ animation, size, fps = 12
     <View style={[styles.clip, { width: size, height: size }, mirror && { transform: [{ scaleX: -1 }] }]}>
       <Image
         source={sheet}
+        fadeDuration={0}
         style={{
           position: 'absolute',
           width: data.meta.size.w * scale,
