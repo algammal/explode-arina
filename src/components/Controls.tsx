@@ -1,5 +1,5 @@
-import React, { useRef, useCallback } from 'react';
-import { View, Pressable, StyleSheet, Text } from 'react-native';
+import React, { useRef } from 'react';
+import { View, Pressable, StyleSheet, Text, PanResponder, Animated } from 'react-native';
 import { setInputDirection, requestBombPlacement, requestDetonate } from '../game/engine/Input';
 import { Direction } from '../game/types';
 
@@ -12,38 +12,9 @@ export const Controls: React.FC<Props> = ({
   hasBombControl = false,
   themeColor = '#00d4ff',
 }) => {
-  const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const startMove = useCallback((dir: Direction) => {
-    setInputDirection(dir);
-    if (holdTimerRef.current) clearInterval(holdTimerRef.current);
-    holdTimerRef.current = setInterval(() => setInputDirection(dir), 80);
-  }, []);
-
-  const stopMove = useCallback(() => {
-    if (holdTimerRef.current) {
-      clearInterval(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    setInputDirection(null);
-  }, []);
-
   return (
     <View style={styles.container}>
-      {/* D-Pad */}
-      <View style={styles.dpadContainer}>
-        <View style={styles.dpadRow}>
-          <DPadButton label="▲" color={themeColor} onPressIn={() => startMove('UP')} onPressOut={stopMove} />
-        </View>
-        <View style={styles.dpadRow}>
-          <DPadButton label="◀" color={themeColor} onPressIn={() => startMove('LEFT')} onPressOut={stopMove} />
-          <View style={[styles.dpadCenter, { backgroundColor: 'rgba(255,255,255,0.04)' }]} />
-          <DPadButton label="▶" color={themeColor} onPressIn={() => startMove('RIGHT')} onPressOut={stopMove} />
-        </View>
-        <View style={styles.dpadRow}>
-          <DPadButton label="▼" color={themeColor} onPressIn={() => startMove('DOWN')} onPressOut={stopMove} />
-        </View>
-      </View>
+      <Joystick color={themeColor} />
 
       {/* Action buttons */}
       <View style={styles.actionContainer}>
@@ -71,22 +42,61 @@ export const Controls: React.FC<Props> = ({
   );
 };
 
-const DPadButton = ({
-  label, color, onPressIn, onPressOut,
-}: { label: string; color: string; onPressIn: () => void; onPressOut: () => void }) => (
-  <Pressable
-    onPressIn={onPressIn}
-    onPressOut={onPressOut}
-    style={({ pressed }) => [
-      styles.dpadBtn,
-      pressed && { backgroundColor: `${color}44`, borderColor: color },
-    ]}
-  >
-    <Text style={styles.dpadBtnText}>{label}</Text>
-  </Pressable>
-);
+const JOYSTICK_BASE = 120;
+const JOYSTICK_THUMB = 52;
+const JOYSTICK_MAX_RADIUS = (JOYSTICK_BASE - JOYSTICK_THUMB) / 2;
+const JOYSTICK_DEADZONE = 10;
 
-const DPAD_SIZE = 60;
+function directionFromOffset(dx: number, dy: number): Direction | null {
+  if (Math.sqrt(dx * dx + dy * dy) < JOYSTICK_DEADZONE) return null;
+  return Math.abs(dx) > Math.abs(dy)
+    ? (dx > 0 ? 'RIGHT' : 'LEFT')
+    : (dy > 0 ? 'DOWN' : 'UP');
+}
+
+/** Drag-anywhere-on-the-base virtual joystick. Releasing the thumb stops the character. */
+const Joystick = ({ color }: { color: string }) => {
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const currentDir = useRef<Direction | null>(null);
+
+  const resetThumb = () => {
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 5 }).start();
+    currentDir.current = null;
+    setInputDirection(null);
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (_, gesture) => {
+        const { dx, dy } = gesture;
+        const distance = Math.min(Math.sqrt(dx * dx + dy * dy), JOYSTICK_MAX_RADIUS);
+        const angle = Math.atan2(dy, dx);
+        pan.setValue({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance });
+
+        const dir = directionFromOffset(dx, dy);
+        if (dir !== currentDir.current) {
+          currentDir.current = dir;
+          setInputDirection(dir);
+        }
+      },
+      onPanResponderRelease: resetThumb,
+      onPanResponderTerminate: resetThumb,
+    }),
+  ).current;
+
+  return (
+    <View style={[styles.joystickBase, { borderColor: `${color}55` }]} {...panResponder.panHandlers}>
+      <Animated.View
+        style={[
+          styles.joystickThumb,
+          { backgroundColor: `${color}33`, borderColor: color, transform: pan.getTranslateTransform() },
+        ]}
+      />
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -97,32 +107,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 8,
   },
-  dpadContainer: { alignItems: 'center' },
-  dpadRow: {
-    flexDirection: 'row',
+  joystickBase: {
+    width: JOYSTICK_BASE,
+    height: JOYSTICK_BASE,
+    borderRadius: JOYSTICK_BASE / 2,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dpadCenter: {
-    width: DPAD_SIZE,
-    height: DPAD_SIZE,
-    margin: 2,
-    borderRadius: 8,
-  },
-  dpadBtn: {
-    width: DPAD_SIZE,
-    height: DPAD_SIZE,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    margin: 2,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.13)',
-  },
-  dpadBtnText: {
-    color: '#ffffff',
-    fontSize: 20,
+  joystickThumb: {
+    width: JOYSTICK_THUMB,
+    height: JOYSTICK_THUMB,
+    borderRadius: JOYSTICK_THUMB / 2,
+    borderWidth: 2,
   },
   actionContainer: {
     alignItems: 'center',

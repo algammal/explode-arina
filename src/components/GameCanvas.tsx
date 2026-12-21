@@ -238,35 +238,34 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, onMatchEnd, 
           />
         ))}
 
-        {/* Player */}
-        {!gameState.player.isDead && (
-          <View
-            style={[
-              styles.entity,
-              {
-                left: gameState.player.position.x * cellSize + entityOffset,
-                top: gameState.player.position.y * cellSize + entityOffset,
-                width: entitySize,
-                height: entitySize,
-                opacity: Date.now() < gameState.player.damageFlashUntil
+        {/* Player — kept rendered on death so the 'dead' sprite/skull shows instead of vanishing */}
+        <View
+          style={[
+            styles.entity,
+            {
+              left: gameState.player.position.x * cellSize + entityOffset,
+              top: gameState.player.position.y * cellSize + entityOffset,
+              width: entitySize,
+              height: entitySize,
+              opacity: gameState.player.isDead
+                ? 1
+                : Date.now() < gameState.player.damageFlashUntil
                   ? (Math.floor(Date.now() / 120) % 2 === 0 ? 0.25 : 1)
                   : 1,
-              },
-            ]}
-          >
-            <CharacterSprite
-              character={playerChar}
-              state={gameState.player.animState}
-              facing={gameState.player.facingDirection}
-              size={entitySize}
-              damageFlash={false}
-            />
-          </View>
-        )}
+            },
+          ]}
+        >
+          <CharacterSprite
+            character={playerChar}
+            state={gameState.player.animState}
+            facing={gameState.player.facingDirection}
+            size={entitySize}
+            damageFlash={false}
+          />
+        </View>
 
-        {/* Enemies */}
+        {/* Enemies — kept rendered on death so the 'dead' sprite/skull shows instead of vanishing */}
         {gameState.enemies.map(enemy => {
-          if (enemy.isDead) return null;
           return (
             <View
               key={enemy.id}

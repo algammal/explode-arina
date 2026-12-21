@@ -229,14 +229,13 @@ export function update(dtMs: number) {
     inputState.wantsToPlaceBomb = false;
   }
 
-  // ── Bomb control detonate ──────────────────────────────────────────────────
+  // ── Bomb control detonate — explode every controlled bomb, not just one ────
   if (inputState.wantsToDetonate) {
     const controlled = gameState.bombs.filter(b => b.owner === 'player' && b.controlled);
-    for (let i = gameState.bombs.length - 1; i >= 0; i--) {
-      if (gameState.bombs[i].owner === 'player' && gameState.bombs[i].controlled) {
-        explodeBomb(gameState.bombs[i], i);
-        break; // detonate one at a time
-      }
+    for (const bomb of controlled) {
+      // A chain reaction from an earlier bomb in this batch may have already removed it.
+      const idx = gameState.bombs.indexOf(bomb);
+      if (idx !== -1) explodeBomb(bomb, idx);
     }
     inputState.wantsToDetonate = false;
   }
