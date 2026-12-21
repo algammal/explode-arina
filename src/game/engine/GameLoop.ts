@@ -1,0 +1,323 @@
+import { gameState } from './GameState';
+import { inputState } from './Input';
+import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
+import { CellType, Bomb, Direction, Pickup, PickupType } from '../types';
+import { tickAI } from './AISystem';
+
+// ─── Movement helpers ─────────────────────────────────────────────────────────
+
+export function canMoveTo(x: number, y: number): boolean {
+  if (x < 0 || x >= CONFIG.GRID_WIDTH || y < 0 || y >= CONFIG.GRID_HEIGHT) return false;
+  const cell = gameState.arena[y][x];
+  if (cell === CellType.WALL || cell === CellType.BLOCK) return false;
+  if (gameState.bombs.some(b => b.position.x === x && b.position.y === y)) return false;
+  return true;
+}
+
+function dirToOffset(dir: Direction): { dx: number; dy: number } {
+  if (dir === 'UP')    return { dx: 0, dy: -1 };
+  if (dir === 'DOWN')  return { dx: 0, dy:  1 };
+  if (dir === 'LEFT')  return { dx: -1, dy: 0 };
+  return                       { dx:  1, dy: 0 };
+}
+
+function interpolate(
+  pos: number, target: number, speed: number, dt: number,
+): number {
+  const diff = target - pos;
+  const move = speed * dt;
+  if (Math.abs(diff) <= move) return target;
+  return pos + Math.sign(diff) * move;
+}
+
+// ─── Progression helper ───────────────────────────────────────────────────────
+
+function awardXP(amount: number) {
+  const prog = gameState.progression;
+  prog.xp += amount;
+  prog.xpEarnedThisMatch += amount;
+  while (prog.xp >= prog.xpToNext && prog.level < XP_CURVE.length) {
+    prog.xp -= prog.xpToNext;
+    prog.level++;
+    prog.xpToNext = XP_CURVE[Math.min(prog.level - 1, XP_CURVE.length - 1)];
+    prog.pendingLevelUp = true;
+  }
+}
+
+// ─── Pickup helpers ───────────────────────────────────────────────────────────
+
+function maybeSpawnPickup(x: number, y: number) {
+  const r = Math.random();
+  let threshold = 0;
+  let chosen: PickupType | null = null;
+  for (const [type, rate] of Object.entries(PICKUP_RATES) as [PickupType, number][]) {
+    threshold += rate;
+    if (r < threshold) { chosen = type; break; }
+  }
+  if (!chosen) return;
+  gameState.pickups.push({
+    id: `pickup-${Date.now()}-${Math.random().toString(36).slice(2,5)}`,
+    position: { x, y },
+    type: chosen,
+    spawnedAt: Date.now(),
+  });
+}
+
+function applyPickup(pickup: Pickup) {
+  const p = gameState.player;
+  switch (pickup.type) {
+    case 'EXTRA_LIFE':   p.lives = Math.min(p.lives + 1, 5); break;
+    case 'BOMB_RANGE':   p.bombRange = Math.min(p.bombRange + 1, CONFIG.MAX_BOMB_RANGE); break;
+    case 'BOMB_CONTROL': p.hasBombControl = true; break;
+    case 'SPEED':        p.speed = Math.min(p.speed + 0.8, CONFIG.MAX_SPEED); break;
+    case 'EXTRA_BOMB':   p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS); break;
+  }
+  awardXP(XP_AWARDS.COLLECT_PICKUP);
+}
+
+// ─── Explosion ────────────────────────────────────────────────────────────────
+
+function explodeBomb(bomb: Bomb, index: number) {
+  gameState.bombs.splice(index, 1);
+
+  // Decrement owner's active bomb count
+  if (bomb.owner === 'player') {
+    gameState.player.activeBombs = Math.max(0, gameState.player.activeBombs - 1);
+  } else {
+    for (const e of gameState.enemies) e.activeBombs = Math.max(0, e.activeBombs - 1);
+  }
+
+  gameState.screenShake = 400;
+
+  const directions: { dx: number; dy: number }[] = [
+    { dx: 0, dy: -1 },
+    { dx: 0, dy:  1 },
+    { dx: -1, dy: 0 },
+    { dx:  1, dy: 0 },
+  ];
+
+  const addExp = (x: number, y: number) =>
+    gameState.explosions.push({
+      id: `exp-${Date.now()}-${x}-${y}-${Math.random().toString(36).slice(2,4)}`,
+      position: { x, y },
+      duration: CONFIG.EXPLOSION_DURATION,
+    });
+
+  addExp(bomb.position.x, bomb.position.y);
+
+  for (const dir of directions) {
+    for (let r = 1; r <= bomb.explosionRange; r++) {
+      const ex = bomb.position.x + dir.dx * r;
+      const ey = bomb.position.y + dir.dy * r;
+      if (ex < 0 || ex >= CONFIG.GRID_WIDTH || ey < 0 || ey >= CONFIG.GRID_HEIGHT) break;
+      const cell = gameState.arena[ey][ex];
+      if (cell === CellType.WALL) break;
+      if (cell === CellType.BLOCK) {
+        gameState.arena[ey][ex] = CellType.EMPTY;
+        addExp(ex, ey);
+        maybeSpawnPickup(ex, ey);
+        awardXP(XP_AWARDS.DESTROY_BLOCK);
+        break;
+      }
+      // Chain reaction
+      const chainIdx = gameState.bombs.findIndex(b => b.position.x === ex && b.position.y === ey);
+      if (chainIdx !== -1) {
+        explodeBomb(gameState.bombs[chainIdx], chainIdx);
+        break;
+      }
+      addExp(ex, ey);
+    }
+  }
+}
+
+// ─── Countdown ────────────────────────────────────────────────────────────────
+
+let countdownAccum = 0;
+
+function updateCountdown(dtMs: number) {
+  countdownAccum += dtMs;
+  if (countdownAccum >= 1000) {
+    countdownAccum -= 1000;
+    gameState.countdown--;
+    if (gameState.countdown <= 0) {
+      gameState.status = 'PLAYING';
+      gameState.countdown = 0;
+    }
+  }
+}
+
+// ─── Main update ──────────────────────────────────────────────────────────────
+
+export function update(dtMs: number) {
+  if (gameState.status === 'COUNTDOWN') {
+    updateCountdown(dtMs);
+    return;
+  }
+  if (gameState.status !== 'PLAYING') return;
+
+  const cappedDtMs = Math.min(dtMs, 100);
+  const dt = cappedDtMs / 1000;
+  const now = Date.now();
+
+  if (gameState.screenShake > 0) {
+    gameState.screenShake = Math.max(0, gameState.screenShake - cappedDtMs);
+  }
+
+  const player = gameState.player;
+
+  // ── Player movement ────────────────────────────────────────────────────────
+  if (!player.isDead) {
+    const isAtTarget =
+      Math.abs(player.position.x - player.targetPosition.x) < 0.01 &&
+      Math.abs(player.position.y - player.targetPosition.y) < 0.01;
+
+    if (isAtTarget) {
+      player.position.x = player.targetPosition.x;
+      player.position.y = player.targetPosition.y;
+
+      const dir = inputState.currentDirection;
+      if (dir) {
+        const { dx, dy } = dirToOffset(dir);
+        const nx = player.position.x + dx;
+        const ny = player.position.y + dy;
+        player.facingDirection = dir;
+        if (canMoveTo(nx, ny)) {
+          player.targetPosition = { x: nx, y: ny };
+          player.movingDirection = dir;
+          player.animState = 'walk';
+        } else {
+          player.movingDirection = null;
+          player.animState = 'idle';
+        }
+      } else {
+        player.movingDirection = null;
+        player.animState = 'idle';
+      }
+    }
+
+    player.position.x = interpolate(player.position.x, player.targetPosition.x, player.speed, dt);
+    player.position.y = interpolate(player.position.y, player.targetPosition.y, player.speed, dt);
+  }
+
+  // ── Bomb placement ─────────────────────────────────────────────────────────
+  if (inputState.wantsToPlaceBomb && !player.isDead) {
+    const bx = Math.round(player.position.x);
+    const by = Math.round(player.position.y);
+    const occupied = gameState.bombs.some(b => b.position.x === bx && b.position.y === by);
+    if (!occupied && player.activeBombs < player.maxBombs) {
+      gameState.bombs.push({
+        id: `bomb-${now}-${Math.random().toString(36).slice(2,6)}`,
+        position: { x: bx, y: by },
+        timer: CONFIG.BOMB_TIMER,
+        explosionRange: player.bombRange,
+        owner: 'player',
+        controlled: player.hasBombControl,
+      });
+      player.activeBombs++;
+      player.animState = 'place_bomb';
+    }
+    inputState.wantsToPlaceBomb = false;
+  }
+
+  // ── Bomb control detonate ──────────────────────────────────────────────────
+  if (inputState.wantsToDetonate) {
+    const controlled = gameState.bombs.filter(b => b.owner === 'player' && b.controlled);
+    for (let i = gameState.bombs.length - 1; i >= 0; i--) {
+      if (gameState.bombs[i].owner === 'player' && gameState.bombs[i].controlled) {
+        explodeBomb(gameState.bombs[i], i);
+        break; // detonate one at a time
+      }
+    }
+    inputState.wantsToDetonate = false;
+  }
+
+  // ── Bomb timers ────────────────────────────────────────────────────────────
+  for (let i = gameState.bombs.length - 1; i >= 0; i--) {
+    const bomb = gameState.bombs[i];
+    if (!bomb.controlled) {
+      bomb.timer -= cappedDtMs;
+      if (bomb.timer <= 0) explodeBomb(bomb, i);
+    }
+  }
+
+  // ── Explosion timers ───────────────────────────────────────────────────────
+  for (let i = gameState.explosions.length - 1; i >= 0; i--) {
+    gameState.explosions[i].duration -= cappedDtMs;
+    if (gameState.explosions[i].duration <= 0) gameState.explosions.splice(i, 1);
+  }
+
+  // ── Collision — player hit ─────────────────────────────────────────────────
+  if (!player.isDead && now > player.invulnerableUntil) {
+    const px = Math.round(player.position.x);
+    const py = Math.round(player.position.y);
+    if (gameState.explosions.some(e => e.position.x === px && e.position.y === py)) {
+      player.health--;
+      player.damageFlashUntil = now + CONFIG.INVULNERABILITY_MS;
+      player.invulnerableUntil = now + CONFIG.INVULNERABILITY_MS;
+      player.animState = 'damage';
+      if (player.health <= 0) {
+        player.isDead = true;
+        player.animState = 'dead';
+        gameState.status = 'GAME_OVER';
+      }
+    }
+  }
+
+  // ── Collision — enemy hit ──────────────────────────────────────────────────
+  let allDead = true;
+  for (const enemy of gameState.enemies) {
+    if (enemy.isDead) continue;
+    allDead = false;
+    if (now > enemy.invulnerableUntil) {
+      const ex = Math.round(enemy.position.x);
+      const ey = Math.round(enemy.position.y);
+      if (gameState.explosions.some(e => e.position.x === ex && e.position.y === ey)) {
+        enemy.health--;
+        enemy.invulnerableUntil = now + 800;
+        enemy.animState = 'damage';
+        if (enemy.health <= 0) {
+          enemy.isDead = true;
+          enemy.animState = 'dead';
+          allDead = true;
+          awardXP(XP_AWARDS.KILL_ENEMY);
+        }
+      }
+    }
+  }
+
+  if (allDead && gameState.enemies.length > 0 && gameState.status === 'PLAYING') {
+    awardXP(XP_AWARDS.WIN_MATCH);
+    gameState.status = 'VICTORY';
+  }
+
+  // ── Pickup collection ──────────────────────────────────────────────────────
+  if (!player.isDead) {
+    const px = Math.round(player.position.x);
+    const py = Math.round(player.position.y);
+    for (let i = gameState.pickups.length - 1; i >= 0; i--) {
+      const pk = gameState.pickups[i];
+      if (pk.position.x === px && pk.position.y === py) {
+        applyPickup(pk);
+        gameState.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  // ── Enemy AI ───────────────────────────────────────────────────────────────
+  for (const enemy of gameState.enemies) {
+    if (enemy.isDead) continue;
+
+    const isAtTarget =
+      Math.abs(enemy.position.x - enemy.targetPosition.x) < 0.01 &&
+      Math.abs(enemy.position.y - enemy.targetPosition.y) < 0.01;
+
+    if (isAtTarget) {
+      enemy.position.x = enemy.targetPosition.x;
+      enemy.position.y = enemy.targetPosition.y;
+      tickAI(enemy, now);
+    }
+
+    enemy.position.x = interpolate(enemy.position.x, enemy.targetPosition.x, enemy.speed, dt);
+    enemy.position.y = interpolate(enemy.position.y, enemy.targetPosition.y, enemy.speed, dt);
+  }
+}

@@ -1,0 +1,247 @@
+/**
+ * AISystem — BFS-assisted state-machine AI for the enemy.
+ *
+ * States:
+ *   PATROL         — wander, try to move toward player
+ *   CHASE          — player is visible and reachable, close the gap
+ *   PLACE_BOMB     — adjacent to player, lay a bomb
+ *   ESCAPE         — just placed a bomb, run to safe cell
+ *   AVOID_EXPLOSION — danger zone detected, flee
+ *   DEAD           — do nothing
+ */
+
+import { Enemy, CellType, GridPosition, Direction } from '../types';
+import { CONFIG } from '../config';
+import { gameState } from './GameState';
+
+// ─── BFS ──────────────────────────────────────────────────────────────────────
+
+function key(x: number, y: number) { return `${x},${y}`; }
+
+/** Returns the shortest path from `start` to `goal`, or [] if unreachable. */
+export function bfs(
+  start: GridPosition,
+  goal: GridPosition,
+  walkable: (x: number, y: number) => boolean,
+): GridPosition[] {
+  const startK = key(start.x, start.y);
+  const goalK  = key(goal.x, goal.y);
+  if (startK === goalK) return [];
+
+  const visited = new Set<string>([startK]);
+  const parent  = new Map<string, GridPosition>();
+  const queue: GridPosition[] = [start];
+
+  const DIRS: [number, number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const [dx, dy] of DIRS) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      const nk = key(nx, ny);
+      if (visited.has(nk)) continue;
+      if (!walkable(nx, ny))  continue;
+      visited.add(nk);
+      parent.set(nk, cur);
+      if (nk === goalK) {
+        // Reconstruct path (not including start)
+        const path: GridPosition[] = [];
+        let c: GridPosition = { x: nx, y: ny };
+        while (key(c.x, c.y) !== startK) {
+          path.unshift(c);
+          c = parent.get(key(c.x, c.y))!;
+        }
+        return path;
+      }
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return [];
+}
+
+/** Returns set of cells in current explosion + bomb blast footprints. */
+function dangerCells(): Set<string> {
+  const danger = new Set<string>();
+  for (const exp of gameState.explosions) {
+    danger.add(key(exp.position.x, exp.position.y));
+  }
+  for (const bomb of gameState.bombs) {
+    danger.add(key(bomb.position.x, bomb.position.y));
+    const dirs: [number,number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+    for (const [dx, dy] of dirs) {
+      for (let r = 1; r <= bomb.explosionRange; r++) {
+        const bx = bomb.position.x + dx * r;
+        const by = bomb.position.y + dy * r;
+        if (bx < 0 || bx >= CONFIG.GRID_WIDTH || by < 0 || by >= CONFIG.GRID_HEIGHT) break;
+        if (gameState.arena[by][bx] === CellType.WALL) break;
+        danger.add(key(bx, by));
+        if (gameState.arena[by][bx] === CellType.BLOCK) break;
+      }
+    }
+  }
+  return danger;
+}
+
+function isWalkable(x: number, y: number, ignoreBombs = false): boolean {
+  if (x < 0 || x >= CONFIG.GRID_WIDTH || y < 0 || y >= CONFIG.GRID_HEIGHT) return false;
+  const cell = gameState.arena[y][x];
+  if (cell === CellType.WALL || cell === CellType.BLOCK) return false;
+  if (!ignoreBombs && gameState.bombs.some(b => b.position.x === x && b.position.y === y)) return false;
+  return true;
+}
+
+function manhattan(a: GridPosition, b: GridPosition): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+function gridPos(pos: GridPosition): GridPosition {
+  return { x: Math.round(pos.x), y: Math.round(pos.y) };
+}
+
+/** Find the nearest safe cell (not in danger, walkable). */
+function findSafeCell(from: GridPosition, danger: Set<string>): GridPosition | null {
+  if (!danger.has(key(from.x, from.y))) return from;
+
+  const visited = new Set<string>([key(from.x, from.y)]);
+  const queue: GridPosition[] = [from];
+  const DIRS: [number,number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const [dx, dy] of DIRS) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      const nk = key(nx, ny);
+      if (visited.has(nk)) continue;
+      if (!isWalkable(nx, ny, true)) continue;
+      visited.add(nk);
+      if (!danger.has(nk)) return { x: nx, y: ny };
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return null;
+}
+
+// ─── Main AI update (called when enemy reaches its target tile) ───────────────
+
+export function tickAI(enemy: Enemy, now: number): void {
+  if (enemy.isDead || enemy.aiState === 'DEAD') return;
+
+  const ePos   = gridPos(enemy.position);
+  const player = gameState.player;
+  const pPos   = gridPos(player.position);
+  const danger = dangerCells();
+  const inDanger = danger.has(key(ePos.x, ePos.y));
+
+  // ── Detect being stuck ─────────────────────────────────────────────────────
+  if (
+    ePos.x === Math.round(enemy.lastPosition.x) &&
+    ePos.y === Math.round(enemy.lastPosition.y)
+  ) {
+    enemy.stuckCounter++;
+  } else {
+    enemy.stuckCounter = 0;
+    enemy.lastPosition = { ...ePos };
+  }
+
+  // ── State transitions ──────────────────────────────────────────────────────
+  if (inDanger) {
+    enemy.aiState = 'AVOID_EXPLOSION';
+  } else if (enemy.aiState === 'ESCAPE') {
+    // Stay in ESCAPE until we're safe
+    if (!inDanger) enemy.aiState = 'PATROL';
+  } else {
+    const dist = manhattan(ePos, pPos);
+    if (dist <= 1 && enemy.activeBombs < enemy.maxBombs &&
+        (now - enemy.lastBombTime) > CONFIG.ENEMY_BOMB_COOLDOWN) {
+      enemy.aiState = 'PLACE_BOMB';
+    } else if (dist <= 5) {
+      enemy.aiState = 'CHASE';
+    } else {
+      enemy.aiState = 'PATROL';
+    }
+  }
+
+  // ── PLACE_BOMB ─────────────────────────────────────────────────────────────
+  if (enemy.aiState === 'PLACE_BOMB') {
+    // Verify we have an escape route before placing
+    const tempDanger = new Set(danger);
+    // Simulate bomb footprint
+    const dirs: [number,number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+    tempDanger.add(key(ePos.x, ePos.y));
+    for (const [dx, dy] of dirs) {
+      for (let r = 1; r <= enemy.bombRange; r++) {
+        const bx = ePos.x + dx * r;
+        const by = ePos.y + dy * r;
+        if (!isWalkable(bx, by, true)) break;
+        tempDanger.add(key(bx, by));
+      }
+    }
+    const safeEscape = findSafeCell(ePos, tempDanger);
+    if (safeEscape) {
+      // Place bomb
+      gameState.bombs.push({
+        id: `bomb-e-${now}`,
+        position: { ...ePos },
+        timer: CONFIG.BOMB_TIMER,
+        explosionRange: enemy.bombRange,
+        owner: 'enemy',
+        controlled: false,
+      });
+      enemy.activeBombs++;
+      enemy.lastBombTime = now;
+      enemy.aiState = 'ESCAPE';
+      enemy.pathTarget = safeEscape;
+      enemy.animState = 'place_bomb';
+    } else {
+      // No escape — don't bomb, just chase
+      enemy.aiState = 'CHASE';
+    }
+  }
+
+  // ── Choose next tile ───────────────────────────────────────────────────────
+  let nextStep: GridPosition | null = null;
+
+  if (enemy.aiState === 'AVOID_EXPLOSION' || enemy.aiState === 'ESCAPE') {
+    const safe = findSafeCell(ePos, danger);
+    if (safe) {
+      const path = bfs(ePos, safe, (x, y) => isWalkable(x, y, false));
+      nextStep = path[0] ?? null;
+    }
+  } else if (enemy.aiState === 'CHASE' || enemy.aiState === 'PATROL') {
+    const goal = enemy.aiState === 'CHASE' ? pPos : (enemy.pathTarget ?? pPos);
+    const path = bfs(ePos, goal, (x, y) => {
+      if (!isWalkable(x, y)) return false;
+      if (danger.has(key(x, y))) return false;
+      return true;
+    });
+    nextStep = path[0] ?? null;
+
+    // Stuck recovery — pick any safe adjacent tile
+    if (!nextStep || enemy.stuckCounter > 8) {
+      const DIRS: [number,number][] = [[0,-1],[0,1],[-1,0],[1,0]];
+      const options = DIRS
+        .map(([dx, dy]) => ({ x: ePos.x + dx, y: ePos.y + dy }))
+        .filter(p => isWalkable(p.x, p.y) && !danger.has(key(p.x, p.y)));
+      if (options.length) {
+        nextStep = options[Math.floor(Math.random() * options.length)];
+        enemy.stuckCounter = 0;
+      }
+    }
+  }
+
+  if (nextStep) {
+    enemy.targetPosition = nextStep;
+    const dx = nextStep.x - ePos.x;
+    const dy = nextStep.y - ePos.y;
+    if (dx > 0) { enemy.movingDirection = 'RIGHT'; enemy.facingDirection = 'RIGHT'; }
+    else if (dx < 0) { enemy.movingDirection = 'LEFT'; enemy.facingDirection = 'LEFT'; }
+    else if (dy > 0) { enemy.movingDirection = 'DOWN'; enemy.facingDirection = 'DOWN'; }
+    else if (dy < 0) { enemy.movingDirection = 'UP'; enemy.facingDirection = 'UP'; }
+    enemy.animState = 'walk';
+  } else {
+    enemy.movingDirection = null;
+    enemy.animState = 'idle';
+  }
+}
