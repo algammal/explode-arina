@@ -1,7 +1,7 @@
 // ─── Core Grid & Timing ───────────────────────────────────────────────────────
 export const CONFIG = {
-  GRID_WIDTH: 15,
-  GRID_HEIGHT: 16,
+  GRID_WIDTH: 11,
+  GRID_HEIGHT: 13,
   MOVEMENT_SPEED: 5,       // tiles per second
   BOMB_TIMER: 3000,        // ms before explosion
   EXPLOSION_DURATION: 600, // ms the fire stays on screen

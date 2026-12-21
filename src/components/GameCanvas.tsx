@@ -29,7 +29,7 @@ const PICKUP_LABEL: Record<PickupType, string> = {
 
 // Characters render larger than their grid tile for a chunkier arcade look;
 // collision/logic stays tile-based, only the visual box is scaled & centered.
-const SPRITE_SCALE = 1.3;
+const SPRITE_SCALE = 1.5;
 
 interface Props {
   characterId: string;
@@ -392,6 +392,7 @@ const ExplosionView = React.memo(({ explosion, cellSize, glowColor }: {
           opacity: opacityAnim,
           transform: [{ scale: scaleAnim }],
           borderRadius: 4,
+          zIndex: 5, // below entities (zIndex 10) — a character standing in fire must stay visible
           justifyContent: 'center',
           alignItems: 'center',
           shadowColor: '#ff6b00',
