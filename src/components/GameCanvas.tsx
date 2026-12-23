@@ -9,7 +9,8 @@ import { CHARACTERS } from '../game/config/characters';
 import { CharacterSprite } from './CharacterSprite';
 import { HUD } from './HUD';
 import { gameNow, isPaused } from '../game/engine/clock';
-import { boardLayout } from './boardLayout';
+import { BoardLayout } from './boardLayout';
+import { saveProgress } from '../game/engine/Progress';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
@@ -37,7 +38,7 @@ interface Props {
   characterId: string;
   arenaId: string;
   matchProgress: MatchProgress;
-  layout: ReturnType<typeof boardLayout>;
+  layout: BoardLayout;
   onPause: () => void;
   onRoundEnd: (result: 'VICTORY' | 'GAME_OVER', xp: number) => void;
   onHasBombControlChange?: (hasBombControl: boolean) => void;
@@ -47,7 +48,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
   // Build the new game before the first draw, so the previous one never flashes up.
   useState(() => resetGameState(characterId, arenaId));
 
-  const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
+  const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth, sideways } = layout;
   const entitySize = cellSize * SPRITE_SCALE;
   const entityOffset = (cellSize - entitySize) / 2;
 
@@ -57,12 +58,17 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
   const lastTimeRef = useRef(Date.now());
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const notifOpacity = useRef(new Animated.Value(0)).current;
+  const savedXp = useRef({ level: gameState.progression.level, xp: gameState.progression.xp });
   const lastPickupId = useRef<string | null>(null);
   const matchEndFired = useRef(false);
   const prevHasBombControl = useRef(gameState.player.hasBombControl);
 
+  const notices = useRef<{ text: string; at: number }[]>([]);
   const notify = (text: string) => {
-    setPickupNotif(text);
+    // Two messages close together share the space instead of the second hiding the first.
+    const at = Date.now();
+    notices.current = [...notices.current.filter(n => at - n.at < 900), { text, at }].slice(-2);
+    setPickupNotif(notices.current.map(n => n.text).join('\n'));
     notifOpacity.stopAnimation();
     Animated.sequence([
       Animated.timing(notifOpacity, { toValue: 1, duration: 150, useNativeDriver: true }),
@@ -101,6 +107,13 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
         notify(PICKUP_LABEL[gameState.lastPickup.type]);
       }
 
+      // Keep XP as soon as it is earned, so closing or refreshing never loses it
+      const { level, xp } = gameState.progression;
+      if (level !== savedXp.current.level || xp !== savedXp.current.xp) {
+        savedXp.current = { level, xp };
+        saveProgress(gameState.progression);
+      }
+
       // Bomb-control pickup → surface to parent so the detonate button can appear
       if (gameState.player.hasBombControl !== prevHasBombControl.current) {
         prevHasBombControl.current = gameState.player.hasBombControl;
@@ -137,14 +150,17 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
 
   return (
     <View style={styles.wrapper}>
+      <View style={sideways && { position: 'absolute', top: 0, left: -hudWidth - 8 }}>
       <HUD
         player={gameState.player}
         progression={gameState.progression}
         matchProgress={matchProgress}
         themeColor={arenaTheme.ambientGlow}
         width={hudWidth}
+        sideways={sideways}
         onPause={onPause}
       />
+      </View>
 
       <Animated.View
         style={[
@@ -542,6 +558,7 @@ const styles = StyleSheet.create({
   },
   notifText: {
     fontSize: 22,
+    textAlign: 'center',
     fontWeight: '900',
     letterSpacing: 2,
     textShadowColor: 'rgba(0,0,0,0.7)',

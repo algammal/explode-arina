@@ -88,6 +88,22 @@ export default function App() {
     return () => { app.remove(); back.remove(); };
   }, [screen, pause]);
 
+  // Browser: Back opens the pause screen instead of leaving the site, and so does
+  // switching to another window.
+  useEffect(() => {
+    if (screen !== 'GAME' || Platform.OS !== 'web') return;
+    const w = globalThis as any;
+    const onBack = () => { pause(); w.history.pushState({ match: true }, ''); };
+    w.history.pushState({ match: true }, '');
+    w.addEventListener('popstate', onBack);
+    w.addEventListener('blur', pause);
+    return () => {
+      w.removeEventListener('popstate', onBack);
+      w.removeEventListener('blur', pause);
+      if (w.history.state?.match) w.history.back(); // drop our extra entry
+    };
+  }, [screen, pause]);
+
   const handleRoundEnd = useCallback((outcome: 'VICTORY' | 'GAME_OVER', xpEarned: number) => {
     const won = outcome === 'VICTORY';
     const { progress: after, matchWinner } = advanceMatch(matchProgress, won ? 'PLAYER' : 'ENEMY');
@@ -134,7 +150,7 @@ export default function App() {
         <HomeScreen stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady} onStart={handleStart} />
       ) : (
         <>
-          <View style={styles.gameArea}>
+          <View style={[styles.gameArea, layout.sideways && { width: layout.width, alignSelf: 'center' }]}>
             <GameCanvas
               key={roundKey}
               characterId="shadow-ninja"
@@ -146,8 +162,8 @@ export default function App() {
               onHasBombControlChange={setHasBombControl}
             />
           </View>
-          <View style={styles.controlsArea}>
-            <Controls hasBombControl={hasBombControl} />
+          <View pointerEvents="box-none" style={layout.sideways ? styles.controlsBeside : styles.controlsArea}>
+            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} />
           </View>
           {paused && <PauseOverlay onResume={resume} onExit={exitMatch} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
@@ -168,6 +184,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: TOP_INSET,
   },
+  controlsBeside: { position: 'absolute', left: 0, right: 0, bottom: 8 },
   controlsArea: {
     flex: 1,
     justifyContent: 'center',

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Text, Animated } from 'react-native';
+import { View, StyleSheet, Text, Animated, useWindowDimensions } from 'react-native';
 import { setInputDirection, requestBombPlacement, requestDetonate } from '../game/engine/Input';
 import { Direction } from '../game/types';
 import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
@@ -7,14 +7,22 @@ import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
 interface Props {
   hasBombControl?: boolean;
   themeColor?: string;
+  /** Joystick and buttons sit beside the board instead of below it. */
+  sideways?: boolean;
 }
 
 export const Controls: React.FC<Props> = ({
   hasBombControl = false,
   themeColor = '#00d4ff',
+  sideways = false,
 }) => {
+  // Narrow phones: use the edges, so the remote button fits between joystick and bomb.
+  const narrow = useWindowDimensions().width < 480;
   return (
-    <View style={[styles.container, noBrowserGestures]}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.container, noBrowserGestures, (narrow || sideways) && styles.edges]}
+    >
       <Joystick color={themeColor} />
 
       {/* Action buttons */}
@@ -24,12 +32,15 @@ export const Controls: React.FC<Props> = ({
           style={styles.bombBtn} pressedStyle={styles.bombBtnPressed}
         />
 
-        {/* Detonate button — only shown when player has bomb control */}
+        {/* Detonate button — only shown when player has bomb control. Placed beside the
+            bomb button without taking space, so the bomb button never moves. */}
         {hasBombControl && (
+          <View style={styles.detonateSpot}>
           <ActionButton
             label="BOOM" icon="🎯" color="#f97316" onPress={requestDetonate}
             style={styles.detonateBtn} pressedStyle={styles.detonateBtnPressed}
           />
+          </View>
         )}
       </View>
     </View>
@@ -46,7 +57,7 @@ const ActionButton: React.FC<{
       accessible
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={styles.hitArea}
+      style={[styles.hitArea, noBrowserGestures]}
       {...touchHandlers({
         onStart: () => { setPressed(true); onPress(); },
         onEnd: () => setPressed(false),
@@ -108,7 +119,7 @@ const Joystick = ({ color }: { color: string }) => {
   })).current;
 
   return (
-    <View style={[styles.joystickBase, { borderColor: `${color}55` }]} {...handlers}>
+    <View style={[styles.joystickBase, noBrowserGestures, { borderColor: `${color}55` }]} {...handlers}>
       <Animated.View
         pointerEvents="none"
         style={[
@@ -146,8 +157,10 @@ const styles = StyleSheet.create({
   },
   actionContainer: {
     alignItems: 'center',
-    gap: 32,
+    justifyContent: 'center',
   },
+  edges: { justifyContent: 'space-between', paddingHorizontal: 20 },
+  detonateSpot: { position: 'absolute', right: 84 + 26 },
   hitArea: { padding: 16, margin: -16 }, // easier to hit than the drawn circle
   bombBtn: {
     width: 84,

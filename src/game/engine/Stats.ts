@@ -9,14 +9,16 @@ export interface LifetimeStats {
 
 const DEFAULT_STATS: LifetimeStats = { matchesWon: 0, matchesLost: 0 };
 
+const count = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 ? (n as number) : 0);
+
 export async function loadStats(): Promise<LifetimeStats> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_STATS };
     const parsed = JSON.parse(raw);
     return {
-      matchesWon: typeof parsed.matchesWon === 'number' ? parsed.matchesWon : 0,
-      matchesLost: typeof parsed.matchesLost === 'number' ? parsed.matchesLost : 0,
+      matchesWon: count(parsed.matchesWon),
+      matchesLost: count(parsed.matchesLost),
     };
   } catch {
     return { ...DEFAULT_STATS };

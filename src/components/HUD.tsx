@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, View, Text, StyleSheet, TextProps } from 'react-native';
 import { Player, ProgressionState } from '../game/types';
-import { HUD_HEIGHT } from './boardLayout';
+import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
 import { LevelBar } from './LevelBar';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
@@ -12,6 +12,8 @@ interface Props {
   matchProgress: MatchProgress;
   themeColor?: string;
   width: number;
+  /** Stacked version for the space beside the board. */
+  sideways: boolean;
   onPause: () => void;
 }
 
@@ -20,54 +22,75 @@ const EMPTY_HEART = '🖤';
 const ENEMY_COLOR = '#ff4d6d';
 const ROUND_WINS_TO_CLINCH = 2;
 
-export const HUD: React.FC<Props> = ({ player, progression, matchProgress, themeColor = '#00d4ff', width, onPause }) => {
+export const HUD: React.FC<Props> = ({ player, progression, matchProgress, themeColor = '#00d4ff', width, sideways, onPause }) => {
   const hearts = Array.from({ length: player.maxHealth }, (_, i) =>
     i < player.health ? HEART : EMPTY_HEART,
   );
   const isSuddenDeath = matchProgress.leg === 3;
   const gameInRound = matchProgress.legScore.playerWins + matchProgress.legScore.enemyWins + 1;
 
+  const you = (
+    <View style={styles.scoreSide}>
+      <Label style={[styles.scoreSideLabel, { color: themeColor }]}>YOU</Label>
+      <PipRow wins={matchProgress.legScore.playerWins} color={themeColor} />
+    </View>
+  );
+  const enemy = (
+    <View style={styles.scoreSide}>
+      <PipRow wins={matchProgress.legScore.enemyWins} color={ENEMY_COLOR} reverse />
+      <Label style={[styles.scoreSideLabel, { color: ENEMY_COLOR }]}>ENEMY</Label>
+    </View>
+  );
+  const badge = (
+    <Label style={[styles.roundBadgeText, isSuddenDeath && styles.suddenDeathText]}>
+      {isSuddenDeath ? '⚔ SUDDEN DEATH' : `ROUND ${matchProgress.leg} · GAME ${gameInRound}`}
+    </Label>
+  );
+  const health = <Label style={styles.hearts}>{hearts.join(sideways ? '' : ' ')}</Label>;
+  const level = <LevelBar progression={progression} color={themeColor} />;
+  const pause = (
+    <Pressable
+      onPress={onPause}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Pause"
+      style={({ pressed }) => [styles.pauseBtn, pressed && { opacity: 0.6 }]}
+    >
+      <View style={styles.pauseBar} />
+      <View style={styles.pauseBar} />
+    </Pressable>
+  );
+  const pills = (
+    <>
+      <StatPill icon="💣" value={`${player.activeBombs}/${player.maxBombs}`} color={PICKUP_COLORS.EXTRA_BOMB} />
+      <StatPill icon="🔥" value={`${player.bombRange}`} color={PICKUP_COLORS.BOMB_RANGE} />
+      <StatPill icon="⚡" value={player.speed.toFixed(1)} color={PICKUP_COLORS.SPEED} />
+    </>
+  );
+  const extras = (
+    <>
+      {player.lives > 1 && <StatPill icon="💖" value={`+${player.lives - 1}`} color={PICKUP_COLORS.EXTRA_LIFE} />}
+      {player.hasBombControl && <StatPill icon="🎯" value="RC" color={PICKUP_COLORS.BOMB_CONTROL} />}
+    </>
+  );
+
+  if (sideways) {
+    return (
+      <View style={[styles.wrapper, styles.sideways, { width }]}>
+        <View style={styles.line}>{health}{pause}</View>
+        <View style={styles.line}>{badge}</View>
+        <View style={styles.line}>{you}{enemy}</View>
+        <View style={styles.line}>{level}</View>
+        <View style={[styles.line, styles.tight]}>{pills}</View>
+        <View style={[styles.line, styles.tight, { height: 26 }]}>{extras}</View>
+      </View>
+    );
+  }
   return (
     <View style={[styles.wrapper, { width }]}>
-      {/* Scoreboard */}
-      <View style={styles.line}>
-        <View style={styles.scoreSide}>
-          <Label style={[styles.scoreSideLabel, { color: themeColor }]}>YOU</Label>
-          <PipRow wins={matchProgress.legScore.playerWins} color={themeColor} />
-        </View>
-        <Label style={[styles.roundBadgeText, isSuddenDeath && styles.suddenDeathText]}>
-          {isSuddenDeath ? '⚔ SUDDEN DEATH' : `ROUND ${matchProgress.leg} · GAME ${gameInRound}`}
-        </Label>
-        <View style={styles.scoreSide}>
-          <PipRow wins={matchProgress.legScore.enemyWins} color={ENEMY_COLOR} reverse />
-          <Label style={[styles.scoreSideLabel, { color: ENEMY_COLOR }]}>ENEMY</Label>
-        </View>
-      </View>
-
-      {/* Health, level, pause */}
-      <View style={styles.line}>
-        <Label style={styles.hearts}>{hearts.join(' ')}</Label>
-        <LevelBar progression={progression} color={themeColor} />
-        <Pressable
-          onPress={onPause}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Pause"
-          style={({ pressed }) => [styles.pauseBtn, pressed && { opacity: 0.6 }]}
-        >
-          <View style={styles.pauseBar} />
-          <View style={styles.pauseBar} />
-        </Pressable>
-      </View>
-
-      {/* Power-ups */}
-      <View style={styles.line}>
-        <StatPill icon="💣" value={`${player.activeBombs}/${player.maxBombs}`} color={PICKUP_COLORS.EXTRA_BOMB} />
-        <StatPill icon="🔥" value={`${player.bombRange}`} color={PICKUP_COLORS.BOMB_RANGE} />
-        <StatPill icon="⚡" value={player.speed.toFixed(1)} color={PICKUP_COLORS.SPEED} />
-        {player.lives > 1 && <StatPill icon="💖" value={`+${player.lives - 1}`} color={PICKUP_COLORS.EXTRA_LIFE} />}
-        {player.hasBombControl && <StatPill icon="🎯" value="RC" color={PICKUP_COLORS.BOMB_CONTROL} />}
-      </View>
+      <View style={styles.line}>{you}{badge}{enemy}</View>
+      <View style={styles.line}>{health}{level}{pause}</View>
+      <View style={styles.line}>{pills}{extras}</View>
     </View>
   );
 };
@@ -113,6 +136,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.07)',
   },
+  sideways: { height: SIDEWAYS_HUD_HEIGHT, borderBottomWidth: 0, borderRadius: 10, paddingVertical: 2 },
+  tight: { gap: 4 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   scoreSide: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   scoreSideLabel: { fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },

@@ -11,6 +11,7 @@ describe('screen layout', () => {
       const l = boardLayout(w, h, 8);
       expect(l.width).toBeLessThanOrEqual(w);
       expect(l.hudWidth).toBeLessThanOrEqual(w);
+      expect(l.sideways).toBe(false);
       expect(8 + HUD_HEIGHT + l.height + CONTROLS_HEIGHT).toBeLessThanOrEqual(h);
     });
   it('still uses the full width on a tall phone', () => expect(boardLayout(390, 844, 8).cellSize).toBe(35));
