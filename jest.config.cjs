@@ -2,6 +2,6 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
-  moduleNameMapper: { '\\.webp$': '<rootDir>/scripts/jest-picture.js' },
+  moduleNameMapper: { '\\.(webp|wav)$': '<rootDir>/scripts/jest-picture.js' },
   testMatch: ['**/__tests__/**/*.test.ts'],
 };

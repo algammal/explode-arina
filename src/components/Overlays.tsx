@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressionState } from '../game/types';
+import { playSound } from '../audio/player';
 import { LevelBar } from './LevelBar';
 
 export interface GameResult {
@@ -27,7 +28,7 @@ export const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: b
   return (
     <Pressable
       ref={ref}
-      onPress={onPress}
+      onPress={() => { playSound('click'); onPress(); }}
       accessibilityRole="button"
       style={({ pressed }) => [overlayStyles.button, quiet && overlayStyles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
     >
@@ -36,11 +37,16 @@ export const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: b
   );
 };
 
-export const PauseOverlay: React.FC<{ onResume: () => void; onExit: () => void }> = ({ onResume, onExit }) => (
+export const PauseOverlay: React.FC<{
+  onResume: () => void; onExit: () => void; sound: boolean; onToggleSound: () => void;
+}> = ({ onResume, onExit, sound, onToggleSound }) => (
   <Dim>
     <Text style={overlayStyles.title}>PAUSED</Text>
     <BigButton label="▶  RESUME" onPress={onResume} />
-    <BigButton label="EXIT MATCH" onPress={onExit} quiet />
+    <View style={overlayStyles.pair}>
+      <View style={{ flex: 1 }}><BigButton label={sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'} onPress={onToggleSound} quiet /></View>
+      <View style={{ flex: 1 }}><BigButton label="EXIT MATCH" onPress={onExit} quiet /></View>
+    </View>
     <Text style={overlayStyles.small}>If you exit, this match won't count as a win or a loss. You keep your XP.</Text>
   </Dim>
 );
@@ -87,6 +93,7 @@ export const overlayStyles = StyleSheet.create({
   },
   buttonText: { color: '#fff', fontSize: 20, fontWeight: '900', letterSpacing: 2 },
   quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)', marginTop: 0 },
-  quietText: { fontSize: 17 },
+  quietText: { fontSize: 14, letterSpacing: 0.5 },
+  pair: { flexDirection: 'row', gap: 10, width: '100%' },
   small: { color: 'rgba(255,255,255,0.65)', fontSize: 13, textAlign: 'center', lineHeight: 18 },
 });

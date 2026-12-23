@@ -72,6 +72,13 @@ try {
     await page.waitForFunction(() => game.bombs.some(b => b.controlled));
     await page.getByRole('button', { name: 'BOOM' }).click();
     await page.waitForFunction(() => !game.bombs.some(b => b.controlled));
+    // So does the pause screen.
+    await page.getByRole('button', { name: 'Pause' }).click();
+    for (const label of ['RESUME', 'SOUND ON', 'EXIT MATCH']) {
+      const b = await page.getByRole('button', { name: label }).boundingBox();
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= w && b.y + b.height <= h, `${name}: ${label} is off screen`);
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pause-${w}x${h}.png` });
     await page.context().close();
   }
   console.log('ok: everything fits and works on 16 screen shapes');

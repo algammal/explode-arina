@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, View, Text, StyleSheet, TextProps } from 'react-native';
 import { Player, ProgressionState } from '../game/types';
 import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
+import { playSound } from '../audio/player';
 import { RemoteIcon } from './RemoteIcon';
 import { LevelBar } from './LevelBar';
 import { MatchProgress } from '../game/engine/MatchProgress';
@@ -51,7 +52,7 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
   const level = <LevelBar progression={progression} color={themeColor} />;
   const pause = (
     <Pressable
-      onPress={onPause}
+      onPress={() => { playSound('click'); onPause(); }}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel="Pause"

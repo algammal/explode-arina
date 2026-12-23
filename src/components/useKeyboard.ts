@@ -20,6 +20,7 @@ interface Options {
   blockSpace: boolean;
   onPauseKey?: () => void;
   onEnter?: () => void;
+  onMuteKey: () => void;
 }
 
 /** Keyboard for browsers. Does nothing on Android. */
@@ -51,7 +52,7 @@ export function useKeyboard(options: Options) {
       // Browser shortcuts stay as they are. A Mac also swallows key releases during them.
       if (e.ctrlKey || e.metaKey || e.altKey) return letGo();
       if (e.target?.tagName === 'INPUT' && e.code !== 'Escape') return; // typing a name
-      const { playing, blockSpace, onPauseKey, onEnter } = latest.current;
+      const { playing, blockSpace, onPauseKey, onEnter, onMuteKey } = latest.current;
       const use = () => { e.preventDefault(); e.stopPropagation(); };
 
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
@@ -62,6 +63,9 @@ export function useKeyboard(options: Options) {
         if (!blockSpace) return;
         use();
         if (playing && !e.repeat) requestBombPlacement();
+      } else if (e.code === 'KeyM') {
+        use();
+        if (!e.repeat) onMuteKey();
       } else if (PAUSE.includes(e.code)) {
         if (!onPauseKey) return;
         use();

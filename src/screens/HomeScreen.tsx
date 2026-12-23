@@ -22,13 +22,15 @@ interface Props {
   ready: boolean;
   onStart: () => void;
   onSettings: () => void;
+  sound: boolean;
+  onToggleSound: () => void;
   onCharacter: () => void;
   dress: Dress;
   name: string;
   topInset: number;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, onCharacter, dress, name, topInset }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -42,6 +44,14 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         style={({ pressed }) => [styles.settingsBtn, { top: topInset + 8 }, pressed && { opacity: 0.6 }]}
       >
         <Text allowFontScaling={false} style={styles.settingsIcon}>⚙️</Text>
+      </Pressable>
+      <Pressable
+        onPress={onToggleSound}
+        accessibilityRole="button"
+        accessibilityLabel={sound ? 'Turn sound off' : 'Turn sound on'}
+        style={({ pressed }) => [styles.settingsBtn, { top: topInset + 8, right: 74 }, pressed && { opacity: 0.6 }]}
+      >
+        <Text allowFontScaling={false} style={styles.settingsIcon}>{sound ? '🔊' : '🔇'}</Text>
       </Pressable>
       <Pressable
         onPress={onCharacter}
@@ -88,7 +98,7 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
       <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>
       {isComputer && (
         <Text style={styles.keysText}>
-          Move: arrows or WASD   ·   Bomb: Space   ·   Remote: Shift   ·   Pause: Esc{'\n'}Enter begins the match
+          Move: arrows or WASD   ·   Bomb: Space   ·   Remote: Shift   ·   Pause: Esc   ·   Sound: M{'\n'}Enter begins the match
         </Text>
       )}
     </View>

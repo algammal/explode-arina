@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { playSound } from '../audio/player';
 import { LOOKS } from '../game/assets/boardArt';
 import { BORDER_IDS, CHARACTER_KEYS, Dress, HAT_IDS, HATS, OUTFIT_IDS } from '../game/assets/characterSprites';
 import { CHARACTERS, PLAYABLE } from '../game/config/characters';
-import { LOOK_IDS, MAX_NAME, Settings } from '../game/engine/Settings';
+import { LOOK_IDS, MAX_NAME, Settings, VOLUME_IDS } from '../game/engine/Settings';
 import { CharacterSprite } from './CharacterSprite';
 import { BigButton, overlayStyles } from './Overlays';
 
-export type SettingsTab = 'Character' | 'Arena';
-const TABS: SettingsTab[] = ['Character', 'Arena'];
+export type SettingsTab = 'Character' | 'Arena' | 'Sound';
+const TABS: SettingsTab[] = ['Character', 'Arena', 'Sound'];
 
 interface Props {
   settings: Settings;
@@ -41,7 +42,7 @@ export const SettingsPanel: React.FC<Props> = ({ settings, firstTab, onChange, o
               key={t}
               accessibilityRole="tab"
               aria-selected={t === tab}
-              onPress={() => setTab(t)}
+              onPress={() => { playSound('click'); setTab(t); }}
               style={[styles.tab, t === tab && styles.tabOpen]}
             >
               <Text allowFontScaling={false} style={[styles.tabText, t === tab && styles.tabTextOpen]}>{t}</Text>
@@ -52,7 +53,8 @@ export const SettingsPanel: React.FC<Props> = ({ settings, firstTab, onChange, o
           {/* Stays in sight while the choices scroll */}
           {tab === 'Character' && <Profile settings={settings} onChange={onChange} wide={wide} low={height < 480} />}
           <ScrollView style={[styles.scroll, wide && tab === 'Character' && styles.scrollBeside]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {tab === 'Character' ? <CharacterTab settings={settings} onChange={onChange} /> : <ArenaTab settings={settings} onChange={onChange} />}
+            {tab === 'Character' ? <CharacterTab settings={settings} onChange={onChange} /> : tab === 'Arena' ? <ArenaTab settings={settings} onChange={onChange} />
+              : <SoundTab settings={settings} onChange={onChange} />}
           </ScrollView>
         </View>
         <BigButton label="DONE" onPress={onClose} />
@@ -135,6 +137,22 @@ const ArenaTab: React.FC<TabProps> = ({ settings, onChange }) => (
   </Row>
 );
 
+const VOLUME_NAMES = { low: 'Low', medium: 'Medium', high: 'High' };
+const SoundTab: React.FC<TabProps> = ({ settings, onChange }) => (
+  <Row title="Volume">
+    <Choice label="Off" chosen={!settings.sound} onPress={() => onChange({ ...settings, sound: false })} wide>
+      <Text allowFontScaling={false} style={styles.face}>🔇</Text>
+      <Text style={styles.volume}>Off</Text>
+    </Choice>
+    {VOLUME_IDS.map((id, i) => (
+      <Choice key={id} label={VOLUME_NAMES[id]} chosen={settings.sound && settings.volume === id} onPress={() => onChange({ ...settings, sound: true, volume: id })} wide>
+        <Text allowFontScaling={false} style={styles.face}>{['🔈', '🔉', '🔊'][i]}</Text>
+        <Text style={styles.volume}>{VOLUME_NAMES[id]}</Text>
+      </Choice>
+    ))}
+  </Row>
+);
+
 const Row: React.FC<React.PropsWithChildren<{ title: string }>> = ({ title, children }) => (
   <View style={styles.group}>
     <Text style={styles.groupTitle}>{title}</Text>
@@ -149,7 +167,7 @@ const Choice: React.FC<React.PropsWithChildren<{ label: string; chosen: boolean;
     accessibilityRole="radio"
     accessibilityLabel={label}
     aria-checked={chosen}
-    onPress={onPress}
+    onPress={() => { onPress(); playSound('click'); }}
     style={[styles.choice, wide && styles.wideChoice, chosen && styles.chosen]}
   >
     {children}
@@ -194,5 +212,6 @@ const styles = StyleSheet.create({
   face: { fontSize: 26 },
   none: { color: 'rgba(255,255,255,0.7)', fontSize: 18, fontWeight: '900' },
   preview: { width: 105, height: 70, borderRadius: 8, marginTop: 4 },
+  volume: { color: '#fff', fontSize: 14, fontWeight: '800' },
   name: { color: '#fff', fontSize: 17, fontWeight: '800' },
 });

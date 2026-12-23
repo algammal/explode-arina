@@ -17,7 +17,8 @@ import { gameState } from './src/game/engine/GameState';
 import { pauseClock, resumeClock } from './src/game/engine/clock';
 import { clearActionRequests } from './src/game/engine/Input';
 import { lossReason, winReason } from './src/game/engine/resultText';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from './src/game/engine/Settings';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings, VOLUMES } from './src/game/engine/Settings';
+import { playSound, prepareSounds, setVolume } from './src/audio/player';
 import { plainDress } from './src/game/assets/characterSprites';
 import { PLAYABLE } from './src/game/config/characters';
 import { SettingsPanel, SettingsTab } from './src/components/SettingsPanel';
@@ -49,12 +50,13 @@ export default function App() {
   const layout = boardLayout(width, height, TOP_INSET, isComputer);
 
   const [spritesReady, setSpritesReady] = useState(false);
-  const { look, name, dress } = settings ?? DEFAULT_SETTINGS;
+  const { look, name, dress, sound } = settings ?? DEFAULT_SETTINGS;
   // The enemy is the character the player did not choose, in its own colours.
   const enemyDress = useMemo(() => plainDress(dress.character === 'ninja' ? 'witch' : 'ninja'), [dress.character]);
   const dresses = useMemo(() => [dress, enemyDress], [dress, enemyDress]);
 
   useEffect(() => {
+    prepareSounds();
     loadStats().then(setStats);
     loadSettings().then(setSettings);
     loadProgress().then(saved => {
@@ -65,6 +67,7 @@ export default function App() {
   }, []);
 
   const handleStart = useCallback(() => {
+    playSound('click');
     setMatchProgress(createMatchProgress());
     setHasBombControl(false);
     setEnded(null);
@@ -73,7 +76,17 @@ export default function App() {
     setScreen('GAME');
   }, []);
 
-  const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next); }, []);
+  const changeSettings = useCallback((next: Settings) => {
+    setVolume(next.sound ? VOLUMES[next.volume] : 0); // at once, so the tap that turns it on is heard
+    setSettings(next);
+    saveSettings(next);
+  }, []);
+  useEffect(() => { if (settings) setVolume(settings.sound ? VOLUMES[settings.volume] : 0); }, [settings]);
+  const toggleSound = useCallback(() => {
+    if (!settings) return;
+    changeSettings({ ...settings, sound: !settings.sound });
+    playSound('click');
+  }, [settings, changeSettings]);
   const closeSettings = useCallback(() => setSettingsTab(null), []);
 
   const pause = useCallback(() => {
@@ -170,6 +183,7 @@ export default function App() {
     playing: screen === 'GAME' && !paused && !ended,
     blockSpace: screen === 'GAME',
     onPauseKey: settingsOpen ? closeSettings : screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
+    onMuteKey: toggleSound,
     onEnter: screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined,
   });
 
@@ -180,7 +194,9 @@ export default function App() {
         <>
           <HomeScreen
             stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady}
-            onStart={handleStart} onSettings={() => setSettingsTab('Arena')} onCharacter={() => setSettingsTab('Character')}
+            onStart={handleStart} onSettings={() => { playSound('click'); setSettingsTab('Arena'); }}
+            onCharacter={() => { playSound('click'); setSettingsTab('Character'); }}
+            sound={sound} onToggleSound={toggleSound}
             dress={dress} name={name} topInset={TOP_INSET}
           />
           {settingsTab && settings && <SettingsPanel settings={settings} firstTab={settingsTab} onChange={changeSettings} onClose={closeSettings} />}
@@ -208,7 +224,7 @@ export default function App() {
           }>
             <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} />
           </View>
-          {paused && <PauseOverlay onResume={resume} onExit={exitMatch} />}
+          {paused && <PauseOverlay onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
         </>
       )}

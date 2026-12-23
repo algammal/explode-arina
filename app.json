@@ -29,6 +29,16 @@
       "eas": {
         "projectId": "e5594155-d6a4-4045-bc96-56d36fa7ec19"
       }
-    }
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ]
   }
 }

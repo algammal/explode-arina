@@ -15,7 +15,7 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 it('keeps the chosen look, and falls back when the save is missing or damaged', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
-  const mine: Settings = { look: 'grass', name: 'Mans', dress: { character: 'witch', outfit: 'ruby', hat: 'crown', border: 'gold' } };
+  const mine: Settings = { look: 'grass', name: 'Mans', dress: { character: 'witch', outfit: 'ruby', hat: 'crown', border: 'gold' }, sound: false, volume: 'low' };
   await saveSettings(mine);
   expect(await loadSettings()).toEqual(mine);
   // The save of the version before characters keeps its look.

@@ -8,6 +8,8 @@ import { ARENAS } from '../game/config/arenas';
 import { Dress } from '../game/assets/characterSprites';
 import { Actor } from './Actor';
 import { BoardEffects } from './BoardEffects';
+import { playSound } from '../audio/player';
+import { createSoundWatcher } from '../audio/watchSounds';
 import { createEffects, flashStrength } from './boardEvents';
 import { blastOpacity, bombScale, floatAt, shake } from './motion';
 import { useReduceMotion } from './useReduceMotion';
@@ -52,6 +54,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
   const hudBeside = layout.sideways || layout.desktop;
   const calm = useReduceMotion();
   const [effects] = useState(createEffects);
+  const [listen] = useState(createSoundWatcher);
   const endedAt = useRef<number | null>(null);
 
   const [, setTick] = useState(0);
@@ -93,6 +96,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
       update(dt);
 
       effects.watch(gameNow());
+      for (const { id, loudness, delayMs } of listen(gameNow())) playSound(id, loudness, delayMs);
 
       // Pickup notification
       if (gameState.lastPickup && gameState.lastPickup.id !== lastPickupId.current) {

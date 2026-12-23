@@ -6,6 +6,9 @@ const STORAGE_KEY = 'explode-arena:settings';
 
 export const LOOK_IDS = ['sand', 'grass'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
+export const VOLUMES = { low: 0.25, medium: 0.55, high: 1 } as const;
+export type VolumeId = keyof typeof VOLUMES;
+export const VOLUME_IDS = Object.keys(VOLUMES) as VolumeId[];
 export const MAX_NAME = 12;
 
 export interface Settings {
@@ -13,8 +16,10 @@ export interface Settings {
   /** Empty until the player types one. */
   name: string;
   dress: Dress;
+  sound: boolean;
+  volume: VolumeId;
 }
-export const DEFAULT_SETTINGS: Settings = { look: 'sand', name: '', dress: plainDress('ninja') };
+export const DEFAULT_SETTINGS: Settings = { look: 'sand', name: '', dress: plainDress('ninja'), sound: true, volume: 'medium' };
 
 const oneOf = <T extends string>(ids: readonly T[], value: unknown, otherwise: T): T =>
   ids.includes(value as T) ? (value as T) : otherwise;
@@ -22,7 +27,7 @@ const oneOf = <T extends string>(ids: readonly T[], value: unknown, otherwise: T
 export async function loadSettings(): Promise<Settings> {
   try {
     const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? 'null');
-    const { look, dress } = DEFAULT_SETTINGS;
+    const { look, dress, volume } = DEFAULT_SETTINGS;
     return {
       look: oneOf(LOOK_IDS, saved?.look, look),
       name: typeof saved?.name === 'string' ? saved.name.slice(0, MAX_NAME) : '',
@@ -32,6 +37,8 @@ export async function loadSettings(): Promise<Settings> {
         hat: oneOf(HAT_IDS, saved?.dress?.hat, dress.hat),
         border: oneOf(BORDER_IDS, saved?.dress?.border, dress.border),
       },
+      sound: saved?.sound !== false,
+      volume: oneOf(VOLUME_IDS, saved?.volume, volume),
     };
   } catch {
     return DEFAULT_SETTINGS;
