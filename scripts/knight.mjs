@@ -1,24 +1,15 @@
 // The free Knight only comes in side view. This draws his front and back views on the same pixel
 // grid and with the colours of the original sheet, and writes them next to it.
 // node scripts/knight.mjs, then npm run sprites
-import { writeFile } from 'node:fs/promises';
-import sharp from 'sharp';
-
-const DIR = 'src/components/charecters/knight/knight-';
-const GRID = 192, CELL = 384, COLUMNS = 5, FRAMES = 25; // one drawn pixel is 2 x 2 in the original
-const DARK = '#140a08';
+import { at, DARK, l, o, p, svg, writeViews } from './pixelart.mjs';
 
 // ---------- the drawing ----------
-const defs = `<defs>
+const defs = `
 <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8c7860"/><stop offset=".25" stop-color="#4e3c30"/><stop offset=".6" stop-color="#30221c"/><stop offset="1" stop-color="#1e110e"/></linearGradient>
 <radialGradient id="ball" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#d8c8a8"/><stop offset=".16" stop-color="#8c7860"/><stop offset=".5" stop-color="#3e2e24"/><stop offset="1" stop-color="#180c08"/></radialGradient>
 <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0c060"/><stop offset=".5" stop-color="#c08830"/><stop offset="1" stop-color="#704010"/></linearGradient>
 <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c02820"/><stop offset=".5" stop-color="#8c1814"/><stop offset="1" stop-color="#400808"/></linearGradient>
-<linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a83010"/><stop offset=".6" stop-color="#e08030"/><stop offset="1" stop-color="#f8e0a0"/></linearGradient></defs>`;
-const p = (d, fill, line = DARK, w = 1) => `<path d="${d}" fill="${fill}" stroke="${line}" stroke-width="${w}" stroke-linejoin="round"/>`;
-const l = (d, line, w = 1) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="${w}"/>`;
-const o = (x, y, rx, ry, fill) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${DARK}"/>`;
-const at = (x, y, s) => `<g transform="translate(${x} ${y})">${s}</g>`;
+<linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a83010"/><stop offset=".6" stop-color="#e08030"/><stop offset="1" stop-color="#f8e0a0"/></linearGradient>`;
 const G = '#c89038';
 
 /** One leg around x = 0; `lift` raises the boot, `near` brings it towards the viewer. */
@@ -60,56 +51,7 @@ function knight(back, { left = [0, 0], right = [0, 0], up = 0, lean = 0, swing =
   else h += p('M83 48 L94 52 V55 L84 53Z M110 48 L99 52 V55 L109 53Z', '#080404') + p('M95 55 H98 V68 H95Z', '#080404') + l('M82 47 L95 51 M111 47 L98 51', G, 2) + p('M95 36 H98 L99 52 L96.5 56 L94 52Z', 'url(#gold)') + l('M87 59 H92 M101 59 H106 M88 62 H92 M101 62 H105', '#1e110e') + l('M84 61 L90 68 M109 61 L103 68', G, 1.5)
     + p(`M93 42 L88 37 L91 36 L${86 + c} 29 L92 31 L${92 + c} 23 L96 28 L${100 + c} 22 L101 30 L${107 + c} 28 L103 36 L105 38 L100 42Z`, 'url(#red)') + l('M94 39 L93 31 M99 39 L100 31', '#400808') + l('M96.5 40 V28', '#d84030');
   s += at(lean, up, b + at(0, up * .5, h));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${GRID}" height="${GRID}" viewBox="0 0 ${GRID} ${GRID}" shape-rendering="crispEdges">${defs}${s}</svg>`;
+  return svg(defs, s);
 }
 
-const poses = {
-  walk: i => {
-    const a = i / FRAMES * 2 * Math.PI, foot = f => [Math.max(0, Math.sin(f)) * 7, -Math.cos(f)];
-    return { left: foot(a), right: foot(a + Math.PI), up: -1.5 * Math.abs(Math.sin(a)), lean: -1.2 * Math.sin(a), swing: 2.5 * Math.cos(a), crest: 1.5 * Math.sin(a - .8) };
-  },
-  idle: i => { const a = i / FRAMES * 2 * Math.PI; return { up: 1 - Math.cos(a), crest: 1.2 * Math.sin(a) }; },
-};
-
-// ---------- into pixels ----------
-/** The colours the original uses most. */
-async function paletteOf(file) {
-  const data = await sharp(file).ensureAlpha().raw().toBuffer(), bins = new Map();
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 250) continue;
-    const key = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4, bin = bins.get(key) ?? [0, 0, 0, 0];
-    bin[0]++; for (let c = 0; c < 3; c++) bin[c + 1] += data[i + c];
-    bins.set(key, bin);
-  }
-  return [...bins.values()].sort((a, b) => b[0] - a[0]).slice(0, 90).map(([n, ...sum]) => sum.map(v => v / n));
-}
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-async function pixels(svg, palette) {
-  const data = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
-  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-    const i = (y * GRID + x) * 4;
-    if (data[i + 3] < 128) { data.fill(0, i, i + 4); continue; }
-    const nudge = (BAYER[y % 4 * 4 + x % 4] - 7.5) * 1.6; // a little grain, like the original
-    let best = palette[0], least = Infinity;
-    for (const colour of palette) {
-      const away = [0, 1, 2].reduce((sum, c) => sum + (colour[c] - data[i + c] - nudge) ** 2, 0);
-      if (away < least) { least = away; best = colour; }
-    }
-    best.forEach((v, c) => { data[i + c] = Math.round(v); });
-    data[i + 3] = 255;
-  }
-  return sharp(data, { raw: { width: GRID, height: GRID, channels: 4 } }).resize(CELL, CELL, { kernel: 'nearest' }).png().toBuffer();
-}
-
-const place = i => ({ x: i % COLUMNS * CELL, y: Math.floor(i / COLUMNS) * CELL });
-const map = JSON.stringify({ frames: Object.fromEntries(Array.from({ length: FRAMES }, (_, i) => [i, { ...place(i), w: CELL, h: CELL, duration: 1 }])) }) + '\n';
-const palette = await paletteOf(`${DIR}walk-right.png`);
-for (const [move, pose] of Object.entries(poses)) {
-  await writeFile(`${DIR}${move}-right.json`, map);
-  for (const [side, back] of [['down', false], ['up', true]]) {
-    const frames = await Promise.all(Array.from({ length: FRAMES }, (_, i) => pixels(knight(back, pose(i)), palette)));
-    await sharp({ create: { width: COLUMNS * CELL, height: COLUMNS * CELL, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite(frames.map((input, i) => ({ input, left: place(i).x, top: place(i).y }))).png({ palette: true }).toFile(`${DIR}${move}-${side}.png`);
-    await writeFile(`${DIR}${move}-${side}.json`, map);
-  }
-}
+await writeViews('knight', knight, 90);

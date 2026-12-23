@@ -20,6 +20,9 @@ const CHARACTERS = {
   ninja: { from: 95, to: 215, minSaturation: 0.2, outfits: { ruby: { hue: 352 }, ocean: { hue: 212, light: 1.25 }, gold: { hue: 44, light: 1.15 } } },
   // From red over 360 degrees; the gold trim and the fire on the shield start above 14.
   knight: { from: 340, to: 14, minSaturation: 0.5, outfits: { ruby: { hue: 338, light: 1.35 }, ocean: { hue: 212, light: 1.35 }, gold: { hue: 44, light: 1.5 } } },
+  alchemist: { from: 255, to: 330, minSaturation: 0.3, outfits: { ruby: { hue: 352, light: 1.25 }, ocean: { hue: 212, light: 1.3 }, gold: { hue: 40, light: 1.5 } } },
+  // Already blue, so "ocean" is sea green; the blades are paler than the scarf and stay steel.
+  rogue: { from: 200, to: 235, minSaturation: 0.6, outfits: { ruby: { hue: 352 }, ocean: { hue: 172 }, gold: { hue: 44, light: 1.15 } } },
   witch: { from: 225, to: 345, minSaturation: 0.05, outfits: { ruby: { hue: 352, rich: 0.35, light: 1.35 }, ocean: { hue: 212, rich: 0.35, light: 1.45 }, gold: { hue: 40, rich: 0.4, light: 1.6 } } },
 };
 const BORDER = 3; // in small-frame pixels

@@ -1,4 +1,4 @@
-// The Ember Knight is the second character: chosen in the settings, seen from every side in a match.
+// The characters with front and back views of our own: chosen in the settings, seen from every side in a match.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
@@ -6,7 +6,9 @@ import { serve } from './serve.mjs';
 const site = await serve();
 const browser = await chromium.launch();
 try {
-  for (const [name, width, height] of [['phone', 390, 664], ['small', 360, 560], ['laptop', 1366, 650]]) {
+  const heroes = [['Ember Knight', 'knight', 'ember-knight'], ['Jade Alchemist', 'alchemist', 'jade-alchemist'], ['Azure Rogue', 'rogue', 'azure-rogue']];
+  const screens = [['phone', 390, 664], ['small', 360, 560], ['laptop', 1366, 650]];
+  for (const [hero, key, id] of heroes) for (const [name, width, height] of screens) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -18,14 +20,14 @@ try {
         return assign.call(this, target, ...from);
       };
     });
-    const shot = what => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/knight-${name}-${what}.png` });
+    const shot = what => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${key}-${name}-${what}.png` });
     const pictures = () => page.evaluate(() => [...document.querySelectorAll('img')].map(i => i.src).join(' '));
     await page.goto(site.url);
     await page.getByRole('button', { name: 'My character' }).click();
-    const names = await page.getByRole('radio').evaluateAll(all => all.slice(0, 3).map(r => r.getAttribute('aria-label')));
-    assert.deepEqual(names, ['Shadow Ninja', 'Ember Knight', 'Little Witch']);
+    const names = await page.getByRole('radio').evaluateAll(all => all.slice(0, 5).map(r => r.getAttribute('aria-label')));
+    assert.deepEqual(names, ['Shadow Ninja', 'Ember Knight', 'Little Witch', 'Jade Alchemist', 'Azure Rogue']);
     for (const outfit of ['Ruby', 'Ocean', 'Gold', 'Classic']) {
-      await page.getByRole('radio', { name: 'Ember Knight' }).click();
+      await page.getByRole('radio', { name: hero }).click();
       await page.getByRole('radio', { name: outfit, exact: true }).click();
       await page.waitForTimeout(350);
       await shot(`outfit-${outfit}`);
@@ -39,20 +41,20 @@ try {
     await page.getByText('▶  START').click();
     await page.waitForFunction(() => window.game?.status === 'PLAYING', null, { timeout: 9000 });
     await page.evaluate(() => { game.enemies[0].speed = 0; game.enemies[0].maxBombs = 0; });
-    assert.equal(await page.evaluate(() => game.player.characterId), 'ember-knight');
-    for (const [key, side] of [['ArrowRight', 'right'], ['ArrowLeft', 'right'], ['ArrowDown', 'down'], ['ArrowUp', 'up']]) {
-      await page.keyboard.down(key);
+    assert.equal(await page.evaluate(() => game.player.characterId), id);
+    for (const [arrow, side] of [['ArrowRight', 'right'], ['ArrowLeft', 'right'], ['ArrowDown', 'down'], ['ArrowUp', 'up']]) {
+      await page.keyboard.down(arrow);
       await page.waitForTimeout(140);
-      await shot(key);
-      assert.equal(await page.evaluate(() => game.player.facingDirection), key.slice(5).toUpperCase(), side);
-      assert.match(await pictures(), new RegExp(`knight/classic-(walk|idle)-${side}`));
-      await page.keyboard.up(key);
+      await shot(arrow);
+      assert.equal(await page.evaluate(() => game.player.facingDirection), arrow.slice(5).toUpperCase(), side);
+      assert.match(await pictures(), new RegExp(`${key}/classic-(walk|idle)-${side}`));
+      await page.keyboard.up(arrow);
       await page.waitForTimeout(350);
     }
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('ok: the knight is second, keeps his outfit and walks in every direction');
+  console.log('ok: knight, alchemist and rogue can be chosen, keep their outfit and walk in every direction');
 } finally {
   await browser.close();
   site.close();

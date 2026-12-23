@@ -35,9 +35,11 @@ it('both characters are equally strong for now', () => {
   resetGameState('little-witch');
   const { characterId: b, ...witch } = gameState.player;
   expect(witch).toEqual(ninja);
-  resetGameState('ember-knight');
-  const { characterId: k, ...knight } = gameState.player;
-  expect(knight).toEqual(ninja);
-  expect(k).toBe('ember-knight');
+  for (const id of ['ember-knight', 'jade-alchemist', 'azure-rogue']) {
+    resetGameState(id);
+    const { characterId, ...other } = gameState.player;
+    expect(other).toEqual(ninja);
+    expect(characterId).toBe(id);
+  }
   expect([a, b]).toEqual(['shadow-ninja', 'little-witch']);
 });

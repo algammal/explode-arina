@@ -13,7 +13,7 @@ export interface CharacterData {
   color: string;
   borderColor: string;
   /** Sprite-sheet pack key (src/components/charecters/<key>) — omitted falls back to emoji/color body */
-  spriteKey?: 'ninja' | 'knight' | 'witch';
+  spriteKey?: 'ninja' | 'knight' | 'witch' | 'alchemist' | 'rogue';
   rarity: CharacterRarity;
   unlocked: boolean;
   price: number;          // coins (0 = free)
@@ -69,6 +69,42 @@ export const CHARACTERS: CharacterData[] = [
     color: '#8c1814',
     borderColor: '#c08830',
     spriteKey: 'knight',
+    rarity: 'common',
+    unlocked: true,
+    price: 0,
+    levelRequired: 1,
+    baseSpeed: 5,
+    baseBombCount: 1,
+    baseExplosionRange: 1,
+    baseHealth: 3,
+  },
+  {
+    // Plays exactly like the Shadow Ninja for now.
+    id: 'jade-alchemist',
+    name: 'Jade Alchemist',
+    description: 'Mixes the green stuff first and asks questions later.',
+    emoji: '⚗️',
+    color: '#642488',
+    borderColor: '#c8841c',
+    spriteKey: 'alchemist',
+    rarity: 'common',
+    unlocked: true,
+    price: 0,
+    levelRequired: 1,
+    baseSpeed: 5,
+    baseBombCount: 1,
+    baseExplosionRange: 1,
+    baseHealth: 3,
+  },
+  {
+    // Plays exactly like the Shadow Ninja for now.
+    id: 'azure-rogue',
+    name: 'Azure Rogue',
+    description: 'Two daggers, one scarf, gone before the smoke clears.',
+    emoji: '🗡️',
+    color: '#2c2828',
+    borderColor: '#1858b8',
+    spriteKey: 'rogue',
     rarity: 'common',
     unlocked: true,
     price: 0,
@@ -146,6 +182,6 @@ export const CHARACTERS: CharacterData[] = [
 ];
 
 /** The character a player gets for each set of pictures. */
-export const PLAYABLE = { ninja: 'shadow-ninja', knight: 'ember-knight', witch: 'little-witch' } as const;
+export const PLAYABLE = { ninja: 'shadow-ninja', knight: 'ember-knight', witch: 'little-witch', alchemist: 'jade-alchemist', rogue: 'azure-rogue' } as const;
 
 export const DEFAULT_CHARACTER_ID = 'shadow-ninja';
