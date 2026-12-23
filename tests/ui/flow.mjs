@@ -63,7 +63,7 @@ try {
     await button('Pause').click();
     await button('EXIT MATCH').click();
     await page.getByText('START').waitFor();
-    const saved = await page.evaluate(() => localStorage.getItem('explode-arena:lifetime-stats'));
+    const saved = await page.evaluate(() => localStorage.getItem('bomb-duel:lifetime-stats'));
     assert.deepEqual(JSON.parse(saved), { matchesWon: 0, matchesLost: 1 });
     assert.deepEqual(errors, []);
     console.log(`ok: ${name} fits, pause, loss reason, continue, exit`);

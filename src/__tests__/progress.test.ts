@@ -20,7 +20,7 @@ it('keeps level and XP', async () => {
 
 it('ignores broken saves', async () => {
   for (const bad of ['{', '{"level":"x","xp":1}', '{"level":0,"xp":0}', '5']) {
-    store.set('explode-arena:progress', bad);
+    store.set('bomb-duel:progress', bad);
     expect(await loadProgress()).toBeNull();
   }
 });

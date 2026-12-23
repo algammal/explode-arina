@@ -1,8 +1,8 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readSaved, writeSaved } from './storage';
 import { BORDER_IDS, CHARACTER_KEYS, Dress, HAT_IDS, OUTFIT_IDS, plainDress } from '../assets/characterSprites';
 
 // The player's choices in the settings panel, kept between app launches.
-const STORAGE_KEY = 'explode-arena:settings';
+const SAVED_AS = 'settings';
 
 export const LOOK_IDS = ['sand', 'grass'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
@@ -26,7 +26,7 @@ const oneOf = <T extends string>(ids: readonly T[], value: unknown, otherwise: T
 
 export async function loadSettings(): Promise<Settings> {
   try {
-    const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? 'null');
+    const saved = JSON.parse((await readSaved(SAVED_AS)) ?? 'null');
     const { look, dress, volume } = DEFAULT_SETTINGS;
     return {
       look: oneOf(LOOK_IDS, saved?.look, look),
@@ -47,7 +47,7 @@ export async function loadSettings(): Promise<Settings> {
 
 export async function saveSettings(settings: Settings): Promise<void> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    await writeSaved(SAVED_AS, JSON.stringify(settings));
   } catch {
     // Best effort: the choice still holds until the app closes.
   }

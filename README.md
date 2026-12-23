@@ -1,4 +1,6 @@
-# Explode Arena
+# Bomb Duel (حرب القنابل)
+
+Called Explode Arena before. The Expo slug and the Android package keep the old name, so EAS builds and updates of the installed app go on working.
 
 Bomb arena game for Android and the web. Expo SDK 58, React Native, TypeScript.
 

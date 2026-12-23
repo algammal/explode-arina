@@ -63,7 +63,8 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         {name !== '' && <Text allowFontScaling={false} numberOfLines={1} style={styles.playerName}>{name}</Text>}
       </Pressable>
       <Text style={styles.logoEmoji}>💥</Text>
-      <Text style={styles.title}>EXPLODE ARENA</Text>
+      <Text style={styles.title}>BOMB DUEL</Text>
+      <Text style={styles.arabicTitle}>حرب القنابل</Text>
 
       {lastResult && (
         <View style={[styles.resultBanner, lastResult.won ? styles.resultWon : styles.resultLost]}>
@@ -140,11 +141,11 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: '900',
     letterSpacing: 4,
-    marginBottom: 24,
     textShadowColor: 'rgba(255,107,0,0.6)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 16,
   },
+  arabicTitle: { color: '#ffb454', fontSize: 24, fontWeight: '800', marginBottom: 20 },
   resultBanner: {
     flexDirection: 'row',
     alignItems: 'center',

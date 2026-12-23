@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readSaved, writeSaved } from './storage';
 
-const STORAGE_KEY = 'explode-arena:lifetime-stats';
+const SAVED_AS = 'lifetime-stats';
 
 export interface LifetimeStats {
   matchesWon: number;
@@ -13,7 +13,7 @@ const count = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 ? (n as
 
 export async function loadStats(): Promise<LifetimeStats> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = await readSaved(SAVED_AS);
     if (!raw) return { ...DEFAULT_STATS };
     const parsed = JSON.parse(raw);
     return {
@@ -31,7 +31,7 @@ export async function recordMatchResult(won: boolean): Promise<LifetimeStats> {
   if (won) stats.matchesWon++;
   else stats.matchesLost++;
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    await writeSaved(SAVED_AS, JSON.stringify(stats));
   } catch {
     // Best-effort persistence — a failed write just means this result isn't saved.
   }

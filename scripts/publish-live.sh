@@ -8,5 +8,5 @@ rm -rf build/vercel/_expo build/vercel/assets
 mkdir -p build/vercel
 cp -r build/site/. build/vercel/
 cp scripts/vercel.json build/vercel/
-"$VERCEL" link --yes --project explode-arena --scope "$SCOPE" --cwd build/vercel </dev/null
+"$VERCEL" link --yes --project bomb-duel --scope "$SCOPE" --cwd build/vercel </dev/null
 "$VERCEL" deploy --prod --yes --scope "$SCOPE" --cwd build/vercel </dev/null

@@ -15,14 +15,16 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 it('keeps the chosen look, and falls back when the save is missing or damaged', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
+  await AsyncStorage.setItem('explode-arena:settings', '{"look":"grass"}'); // saved under the old name
+  expect((await loadSettings()).look).toBe('grass');
   const mine: Settings = { look: 'grass', name: 'Mans', dress: { character: 'witch', outfit: 'ruby', hat: 'crown', border: 'gold' }, sound: false, volume: 'low' };
   await saveSettings(mine);
   expect(await loadSettings()).toEqual(mine);
   // The save of the version before characters keeps its look.
-  await AsyncStorage.setItem('explode-arena:settings', '{"look":"grass"}');
+  await AsyncStorage.setItem('bomb-duel:settings', '{"look":"grass"}');
   expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, look: 'grass' });
   for (const bad of ['{"look":"lava"}', '{"look":', '7', '{"name":5,"dress":{"character":"toString","hat":3}}']) {
-    await AsyncStorage.setItem('explode-arena:settings', bad);
+    await AsyncStorage.setItem('bomb-duel:settings', bad);
     expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
   }
 });

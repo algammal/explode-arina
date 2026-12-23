@@ -1,16 +1,16 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readSaved, writeSaved } from './storage';
 import { ProgressionState } from '../types';
 import { XP_CURVE } from '../config';
 
 // Level and XP, kept between app launches.
-const STORAGE_KEY = 'explode-arena:progress';
+const SAVED_AS = 'progress';
 
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
 
 /** Saved progress, or null when there is none (or it is unreadable). */
 export async function loadProgress(): Promise<ProgressionState | null> {
   try {
-    const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? 'null');
+    const saved = JSON.parse((await readSaved(SAVED_AS)) ?? 'null');
     if (!saved || !isCount(saved.level) || !isCount(saved.xp) || saved.level < 1) return null;
     const level = Math.min(saved.level, XP_CURVE.length);
     const xpToNext = XP_CURVE[level - 1];
@@ -22,7 +22,7 @@ export async function loadProgress(): Promise<ProgressionState | null> {
 
 export async function saveProgress({ level, xp }: ProgressionState): Promise<void> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ level, xp }));
+    await writeSaved(SAVED_AS, JSON.stringify({ level, xp }));
   } catch {
     // Best effort: a failed write only means this round's XP is not kept.
   }

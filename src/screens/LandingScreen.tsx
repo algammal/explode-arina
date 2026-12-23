@@ -88,7 +88,7 @@ export const LandingScreen: React.FC<Props> = ({ onPlay, onCharacters, onArenas,
         <NavButton label="🏛️  Arenas" onPress={onArenas} />
       </View>
 
-      <Text style={styles.versionText}>v1.0 • Explode Arena</Text>
+      <Text style={styles.versionText}>v1.0 • Bomb Duel</Text>
     </View>
   );
 };
