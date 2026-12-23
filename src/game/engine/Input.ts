@@ -14,6 +14,12 @@ export function requestBombPlacement() {
   inputState.wantsToPlaceBomb = true;
 }
 
+/** Forget bomb/detonate taps made while no round is running. */
+export function clearActionRequests() {
+  inputState.wantsToPlaceBomb = false;
+  inputState.wantsToDetonate = false;
+}
+
 export function requestDetonate() {
   inputState.wantsToDetonate = true;
 }

@@ -77,11 +77,13 @@ export interface Bomb extends Entity {
   timer: number;          // ms remaining
   explosionRange: number;
   owner: 'player' | 'enemy';
+  ownerId: string;        // id of the player or enemy that placed it
   controlled: boolean;    // bomb-control power-up
 }
 
 export interface Explosion extends Entity {
   duration: number;       // ms remaining
+  owner: 'player' | 'enemy'; // whose bomb made it (decides XP)
 }
 
 // ─── Pickups ──────────────────────────────────────────────────────────────────

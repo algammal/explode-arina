@@ -240,11 +240,12 @@ export function tickAI(enemy: Enemy, now: number): void {
     if (safeEscape) {
       // Place bomb
       gameState.bombs.push({
-        id: `bomb-e-${now}`,
+        id: `bomb-${enemy.id}-${now}`,
         position: { ...ePos },
         timer: CONFIG.BOMB_TIMER,
         explosionRange: enemy.bombRange,
         owner: 'enemy',
+        ownerId: enemy.id,
         controlled: false,
       });
       enemy.activeBombs++;
@@ -291,11 +292,12 @@ export function tickAI(enemy: Enemy, now: number): void {
       const safeEscape = findSafeCell(ePos, tempDanger);
       if (safeEscape) {
         gameState.bombs.push({
-          id: `bomb-e-${now}`,
+          id: `bomb-${enemy.id}-${now}`,
           position: { ...ePos },
           timer: CONFIG.BOMB_TIMER,
           explosionRange: enemy.bombRange,
           owner: 'enemy',
+          ownerId: enemy.id,
           controlled: false,
         });
         enemy.activeBombs++;

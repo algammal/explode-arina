@@ -5,6 +5,8 @@ import { GameCanvas } from './src/components/GameCanvas';
 import { Controls } from './src/components/Controls';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
+import { loadProgress, saveProgress } from './src/game/engine/Progress';
+import { gameState } from './src/game/engine/GameState';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
 type AppScreen = 'HOME' | 'GAME';
@@ -21,6 +23,7 @@ export default function App() {
 
   useEffect(() => {
     loadStats().then(setStats);
+    loadProgress().then(saved => { if (saved) gameState.progression = saved; });
   }, []);
 
   const handleStart = useCallback(() => {
@@ -35,6 +38,7 @@ export default function App() {
     const { progress, matchWinner } = advanceMatch(matchProgress, result === 'VICTORY' ? 'PLAYER' : 'ENEMY');
     setMatchProgress(progress);
     setHasBombControl(false);
+    saveProgress(gameState.progression);
 
     if (matchWinner) {
       const won = matchWinner === 'PLAYER';
