@@ -51,8 +51,8 @@ export default function App() {
 
   const [spritesReady, setSpritesReady] = useState(false);
   const { look, name, dress, sound } = settings ?? DEFAULT_SETTINGS;
-  // The enemy is the character the player did not choose, in its own colours.
-  const enemyDress = useMemo(() => plainDress(dress.character === 'ninja' ? 'witch' : 'ninja'), [dress.character]);
+  // The enemy is the witch, or the ninja for a player who is the witch, in its own colours.
+  const enemyDress = useMemo(() => plainDress(dress.character === 'witch' ? 'ninja' : 'witch'), [dress.character]);
   const dresses = useMemo(() => [dress, enemyDress], [dress, enemyDress]);
 
   useEffect(() => {

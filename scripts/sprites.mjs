@@ -18,6 +18,8 @@ const FEET = 159;
 // Which colours of the drawing are cloth (hues in degrees), and what each outfit turns them into.
 const CHARACTERS = {
   ninja: { from: 95, to: 215, minSaturation: 0.2, outfits: { ruby: { hue: 352 }, ocean: { hue: 212, light: 1.25 }, gold: { hue: 44, light: 1.15 } } },
+  // From red over 360 degrees; the gold trim and the fire on the shield start above 14.
+  knight: { from: 340, to: 14, minSaturation: 0.5, outfits: { ruby: { hue: 338, light: 1.35 }, ocean: { hue: 212, light: 1.35 }, gold: { hue: 44, light: 1.5 } } },
   witch: { from: 225, to: 345, minSaturation: 0.05, outfits: { ruby: { hue: 352, rich: 0.35, light: 1.35 }, ocean: { hue: 212, rich: 0.35, light: 1.45 }, gold: { hue: 40, rich: 0.4, light: 1.6 } } },
 };
 const BORDER = 3; // in small-frame pixels
@@ -61,7 +63,7 @@ function dye(data, { from, to, minSaturation }, { hue, rich = 0, light = 1 }) {
     const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
     if (!d) continue;
     const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
-    if (h < from || h > to || d / max < minSaturation) continue;
+    if ((from <= to ? h < from || h > to : h < from && h > to) || d / max < minSaturation) continue;
     const s = Math.min(1, d / max + rich), v = Math.min(1, max * light);
     const f = n => { const k = (n + hue / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); };
     out[i] = f(5); out[i + 1] = f(3); out[i + 2] = f(1);

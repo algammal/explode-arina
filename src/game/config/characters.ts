@@ -13,7 +13,7 @@ export interface CharacterData {
   color: string;
   borderColor: string;
   /** Sprite-sheet pack key (src/components/charecters/<key>) — omitted falls back to emoji/color body */
-  spriteKey?: 'ninja' | 'witch';
+  spriteKey?: 'ninja' | 'knight' | 'witch';
   rarity: CharacterRarity;
   unlocked: boolean;
   price: number;          // coins (0 = free)
@@ -51,6 +51,24 @@ export const CHARACTERS: CharacterData[] = [
     color: '#6366f1',
     borderColor: '#4338ca',
     spriteKey: 'ninja',
+    rarity: 'common',
+    unlocked: true,
+    price: 0,
+    levelRequired: 1,
+    baseSpeed: 5,
+    baseBombCount: 1,
+    baseExplosionRange: 1,
+    baseHealth: 3,
+  },
+  {
+    // Plays exactly like the Shadow Ninja, as the witch does.
+    id: 'ember-knight',
+    name: 'Ember Knight',
+    description: 'Heavy armour, a burning sword, and no step back.',
+    emoji: '⚔️',
+    color: '#8c1814',
+    borderColor: '#c08830',
+    spriteKey: 'knight',
     rarity: 'common',
     unlocked: true,
     price: 0,
@@ -128,6 +146,6 @@ export const CHARACTERS: CharacterData[] = [
 ];
 
 /** The character a player gets for each set of pictures. */
-export const PLAYABLE = { ninja: 'shadow-ninja', witch: 'little-witch' } as const;
+export const PLAYABLE = { ninja: 'shadow-ninja', knight: 'ember-knight', witch: 'little-witch' } as const;
 
 export const DEFAULT_CHARACTER_ID = 'shadow-ninja';
