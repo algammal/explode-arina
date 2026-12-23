@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Animated, useWindowDimensions } from 'react-native';
 import { setInputDirection, requestBombPlacement, requestDetonate } from '../game/engine/Input';
 import { Direction } from '../game/types';
+import { RemoteIcon } from './RemoteIcon';
 import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
 
 interface Props {
@@ -28,7 +29,7 @@ export const Controls: React.FC<Props> = ({
       {/* Action buttons */}
       <View style={styles.actionContainer}>
         <ActionButton
-          label="BOMB" icon="💣" color="#ff4444" onPress={requestBombPlacement}
+          label="BOMB" icon={<Text style={styles.bombEmoji}>💣</Text>} color="#ff4444" onPress={requestBombPlacement}
           style={styles.bombBtn} pressedStyle={styles.bombBtnPressed}
         />
 
@@ -37,7 +38,7 @@ export const Controls: React.FC<Props> = ({
         {hasBombControl && (
           <View style={styles.detonateSpot}>
           <ActionButton
-            label="BOOM" icon="🎯" color="#f97316" onPress={requestDetonate}
+            label="BOOM" icon={<RemoteIcon size={32} />} color="#f97316" onPress={requestDetonate}
             style={styles.detonateBtn} pressedStyle={styles.detonateBtnPressed}
           />
           </View>
@@ -49,7 +50,7 @@ export const Controls: React.FC<Props> = ({
 
 /** Fires on touch-down, also while another finger holds the joystick. */
 const ActionButton: React.FC<{
-  label: string; icon: string; color: string; onPress: () => void; style: object; pressedStyle: object;
+  label: string; icon: React.ReactNode; color: string; onPress: () => void; style: object; pressedStyle: object;
 }> = ({ label, icon, color, onPress, style, pressedStyle }) => {
   const [pressed, setPressed] = useState(false);
   return (
@@ -64,7 +65,7 @@ const ActionButton: React.FC<{
       })}
     >
       <View pointerEvents="none" style={[style, pressed && pressedStyle]}>
-        <Text style={styles.bombEmoji}>{icon}</Text>
+        {icon}
         <Text style={[styles.btnLabel, { color }]}>{label}</Text>
       </View>
     </View>

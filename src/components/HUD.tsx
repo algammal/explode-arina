@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, View, Text, StyleSheet, TextProps } from 'react-native';
 import { Player, ProgressionState } from '../game/types';
 import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
+import { RemoteIcon } from './RemoteIcon';
 import { LevelBar } from './LevelBar';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
@@ -70,7 +71,7 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
   const extras = (
     <>
       {player.lives > 1 && <StatPill icon="💖" value={`+${player.lives - 1}`} color={PICKUP_COLORS.EXTRA_LIFE} />}
-      {player.hasBombControl && <StatPill icon="🎯" value="RC" color={PICKUP_COLORS.BOMB_CONTROL} />}
+      {player.hasBombControl && <StatPill icon={<RemoteIcon size={18} />} value="RC" color={PICKUP_COLORS.BOMB_CONTROL} />}
     </>
   );
 
@@ -119,9 +120,9 @@ const PipRow: React.FC<{ wins: number; color: string; reverse?: boolean }> = ({ 
   );
 };
 
-const StatPill: React.FC<{ icon: string; value: string; color: string }> = ({ icon, value, color }) => (
+const StatPill: React.FC<{ icon: React.ReactNode; value: string; color: string }> = ({ icon, value, color }) => (
   <View style={[styles.pill, { borderColor: color, backgroundColor: `${color}33` }]}>
-    <Label style={styles.pillIcon}>{icon}</Label>
+    {typeof icon === 'string' ? <Label style={styles.pillIcon}>{icon}</Label> : icon}
     <Label style={styles.pillValue}>{value}</Label>
   </View>
 );

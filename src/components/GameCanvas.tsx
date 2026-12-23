@@ -7,6 +7,7 @@ import { update } from '../game/engine/GameLoop';
 import { ARENAS } from '../game/config/arenas';
 import { CHARACTERS } from '../game/config/characters';
 import { CharacterSprite } from './CharacterSprite';
+import { RemoteIcon } from './RemoteIcon';
 import { HUD } from './HUD';
 import { gameNow, isPaused } from '../game/engine/clock';
 import { BoardLayout } from './boardLayout';
@@ -14,10 +15,9 @@ import { saveProgress } from '../game/engine/Progress';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
-const PICKUP_ICONS: Record<PickupType, string> = {
+const PICKUP_ICONS: Record<Exclude<PickupType, 'BOMB_CONTROL'>, string> = {
   EXTRA_LIFE:   '❤️',
   BOMB_RANGE:   '🔥',
-  BOMB_CONTROL: '🎯',
   SPEED:        '⚡',
   EXTRA_BOMB:   '💣',
 };
@@ -501,7 +501,9 @@ const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize:
           elevation: 6,
         }}
       >
-        <Text style={{ fontSize: cellSize * 0.4 }}>{PICKUP_ICONS[pickup.type]}</Text>
+        {pickup.type === 'BOMB_CONTROL'
+          ? <RemoteIcon size={cellSize * 0.56} />
+          : <Text style={{ fontSize: cellSize * 0.4 }}>{PICKUP_ICONS[pickup.type]}</Text>}
       </View>
     </Animated.View>
   );
