@@ -24,3 +24,4 @@ Bomb arena game for Android and the web. Expo SDK 58, React Native, TypeScript.
 - `src/components/charecters/` full-size original art. The game loads the small copies in `assets/sprites/`.
 - `src/components/useKeyboard.ts` keys for browsers; `joystick.ts` turns the thumb into a direction; `boardLayout.ts` places everything for phones and computers.
 - `scripts/art.mjs` draws the board art as code; a new arena look needs an entry there, in `src/game/assets/boardArt.ts` and in `src/game/engine/Settings.ts`.
+- `src/components/motion.ts` all animations as functions of game time (they freeze on pause); `boardEvents.ts` notices what just broke, blew up or was taken.

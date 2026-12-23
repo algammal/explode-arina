@@ -10,6 +10,8 @@ interface Props {
   facing?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
   size?: number;
   damageFlash?: boolean;
+  /** 0 to 1: colours the drawing red after a hit. */
+  red?: number;
 }
 
 /** Renders real sprite-sheet art when the character has a pack; falls back to the emoji/View body otherwise. */
@@ -19,6 +21,7 @@ export const CharacterSprite: React.FC<Props> = ({
   facing = 'DOWN',
   size = 40,
   damageFlash = false,
+  red = 0,
 }) => {
   const opacity = damageFlash ? 0.3 : 1;
   const spriteSet = character.spriteKey ? CHARACTER_SPRITES[character.spriteKey] : undefined;
@@ -37,6 +40,7 @@ export const CharacterSprite: React.FC<Props> = ({
           size={size}
           fps={animKey === 'walk' ? 14 : 8}
           mirror={mirror}
+          red={red}
         />
         {state === 'damage' && (
           <View style={[styles.damageTint, { borderRadius: size * 0.3 }]} />

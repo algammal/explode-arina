@@ -10,6 +10,8 @@ interface Props {
   size: number;
   fps?: number;
   mirror?: boolean;
+  /** 0 to 1: a red layer in the exact shape of the drawing. */
+  red?: number;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * All sheets stay mounted and only the playing one is visible: swapping the source of a
  * single Image shows nothing until the new sheet is loaded, which made characters vanish.
  */
-export const SpriteSheetAnimator: React.FC<Props> = ({ animations, animation, size, fps = 12, mirror = false }) => {
+export const SpriteSheetAnimator: React.FC<Props> = ({ animations, animation, size, fps = 12, mirror = false, red = 0 }) => {
   const { data } = animation;
   const frameKeys = Object.keys(data.frames);
   const frameCount = frameKeys.length;
@@ -74,6 +76,17 @@ export const SpriteSheetAnimator: React.FC<Props> = ({ animations, animation, si
           />
         );
       })}
+      {red > 0 && (
+        <Image
+          source={animation.sheet}
+          fadeDuration={0}
+          tintColor="#ff1e1e"
+          style={{
+            position: 'absolute', width: data.meta.size.w * scale, height: data.meta.size.h * scale,
+            left: -frame.x * scale, top: -frame.y * scale, opacity: red,
+          }}
+        />
+      )}
     </View>
   );
 };

@@ -80,8 +80,7 @@ const PICKUPS = {
   remote: ['#a855f7', `<path d="M-4-4V-11" stroke="#fff" stroke-width="3" stroke-linecap="round"/><rect x="-7" y="-5" width="14" height="16" rx="3.500" fill="#facc15" stroke="${LINE}" stroke-width="1.500"/><circle cy="1" r="3.500" fill="#ef2222"/><path d="M-3.500 7.500h7" stroke="${LINE}" stroke-width="1.800"/>`],
 };
 for (const [name, [color, icon]] of Object.entries(PICKUPS)) {
-  await save(`pickup-${name}`, `<g transform="translate(24 24)"><ellipse cy="18" rx="15" ry="4" fill="${LINE}" opacity=".22"/>
-    <rect x="-18" y="-19" width="36" height="36" rx="11" fill="${color}" stroke="${LINE}" stroke-width="3"/>
+  await save(`pickup-${name}`, `<g transform="translate(24 24)"><rect x="-18" y="-19" width="36" height="36" rx="11" fill="${color}" stroke="${LINE}" stroke-width="3"/>
     <path d="M-10-14.500H3" stroke="#fff" stroke-width="2.500" opacity=".6" stroke-linecap="round"/><g transform="translate(0 -.5) scale(1.050)">${icon}</g></g>`);
 }
 await save('shadow', `<ellipse cx="24" cy="8" rx="22" ry="7" fill="${LINE}" opacity=".32"/>`, { h: 16 });

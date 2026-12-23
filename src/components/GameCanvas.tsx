@@ -6,7 +6,11 @@ import { gameState, resetGameState } from '../game/engine/GameState';
 import { update } from '../game/engine/GameLoop';
 import { ARENAS } from '../game/config/arenas';
 import { CHARACTERS } from '../game/config/characters';
-import { CharacterSprite } from './CharacterSprite';
+import { Actor } from './Actor';
+import { BoardEffects } from './BoardEffects';
+import { createEffects, flashStrength } from './boardEvents';
+import { blastOpacity, bombScale, floatAt, shake } from './motion';
+import { useReduceMotion } from './useReduceMotion';
 import { HUD } from './HUD';
 import { gameNow, isPaused } from '../game/engine/clock';
 import { BoardLayout } from './boardLayout';
@@ -24,12 +28,8 @@ const PICKUP_LABEL: Record<PickupType, string> = {
   EXTRA_BOMB:   '+1 Bomb',
 };
 
-// Characters render larger than their grid tile for a chunkier arcade look;
-// collision/logic stays tile-based, only the visual box is scaled & centered.
-const SPRITE_SCALE = 1.8;
-// The feet in a sprite frame (159 of 192 px, see scripts/sprites.mjs) stand low on the tile.
-const FEET_IN_FRAME = 159 / 192;
-const FEET_IN_TILE = 0.9;
+// The blast that decides a game is seen for a moment before the board goes dark.
+const SHOW_ENDING_MS = 650;
 
 interface Props {
   characterId: string;
@@ -48,15 +48,14 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
 
   const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
   const hudBeside = layout.sideways || layout.desktop;
-  const entitySize = cellSize * SPRITE_SCALE;
-  const entityX = (cellSize - entitySize) / 2;
-  const entityY = cellSize * FEET_IN_TILE - entitySize * FEET_IN_FRAME;
+  const calm = useReduceMotion();
+  const [effects] = useState(createEffects);
+  const endedAt = useRef<number | null>(null);
 
-  const [tick, setTick] = useState(0);
+  const [, setTick] = useState(0);
   const [status, setStatus] = useState(gameState.status);
   const [pickupNotif, setPickupNotif] = useState<string | null>(null);
   const lastTimeRef = useRef(Date.now());
-  const shakeAnim = useRef(new Animated.Value(0)).current;
   const notifOpacity = useRef(new Animated.Value(0)).current;
   const savedXp = useRef({ level: gameState.progression.level, xp: gameState.progression.xp });
   const lastPickupId = useRef<string | null>(null);
@@ -91,15 +90,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
       if (isPaused()) return;
       update(dt);
 
-      // Screen shake
-      if (gameState.screenShake > 0) {
-        const intensity = Math.min(gameState.screenShake / 400, 1) * 6;
-        Animated.sequence([
-          Animated.timing(shakeAnim, { toValue: intensity, duration: 30, useNativeDriver: true }),
-          Animated.timing(shakeAnim, { toValue: -intensity, duration: 30, useNativeDriver: true }),
-          Animated.timing(shakeAnim, { toValue: 0, duration: 30, useNativeDriver: true }),
-        ]).start();
-      }
+      effects.watch(gameNow());
 
       // Pickup notification
       if (gameState.lastPickup && gameState.lastPickup.id !== lastPickupId.current) {
@@ -132,7 +123,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
 
       if ((s === 'VICTORY' || s === 'GAME_OVER') && !matchEndFired.current) {
         matchEndFired.current = true;
-        // Slight delay so the final frame renders
+        endedAt.current = gameNow();
+        // Time for the last blast and fall to be seen
         endTimer = setTimeout(() => onRoundEnd(s, gameState.progression.xpEarnedThisMatch), 1200);
       }
     };
@@ -148,6 +140,11 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
   const playerChar = CHARACTERS.find(c => c.id === gameState.player.characterId) ?? CHARACTERS[0];
   const enemyChar  = CHARACTERS.find(c => c.id === 'void-specter') ?? CHARACTERS[2]; // enemy uses the Witch sprite pack
 
+  const now = gameNow();
+  const jolt = calm ? { x: 0, y: 0 } : shake(now - effects.times.blast);
+  const flash = calm ? 0 : flashStrength(now - effects.times.flash);
+  const showEnding = endedAt.current !== null && now - endedAt.current > SHOW_ENDING_MS;
+
   return (
     <View style={styles.wrapper}>
       <View style={hudBeside && { position: 'absolute', top: 0, left: -hudWidth - 8 }}>
@@ -162,11 +159,11 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
       />
       </View>
 
-      <Animated.View
+      <View
         style={[
           styles.arenaWrapper,
           { width: gridPixelWidth, height: gridPixelHeight },
-          { transform: [{ translateX: shakeAnim }] },
+          { transform: [{ translateX: jolt.x * cellSize }, { translateY: jolt.y * cellSize }] },
         ]}
       >
         <Image source={LOOKS[look].floor} fadeDuration={0} style={{ position: 'absolute', width: gridPixelWidth, height: gridPixelHeight }} />
@@ -179,7 +176,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
 
         {/* Pickups */}
         {gameState.pickups.map(pickup => (
-          <PickupView key={pickup.id} pickup={pickup} cellSize={cellSize} />
+          <PickupView key={pickup.id} pickup={pickup} cellSize={cellSize} now={now} />
         ))}
 
         {/* Bombs */}
@@ -188,73 +185,15 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
             key={bomb.id}
             bomb={bomb}
             cellSize={cellSize}
-            timerFraction={bomb.timer / CONFIG.BOMB_TIMER}
+            now={now}
           />
         ))}
 
-        {/* Shadows under the feet */}
-        {[gameState.player, ...gameState.enemies].map(({ id, position }) => (
-          <Image
-            key={id}
-            source={SHADOW}
-            fadeDuration={0}
-            style={{
-              position: 'absolute', zIndex: 9, width: cellSize * 0.8, height: cellSize * 0.8 / 3,
-              left: (position.x + 0.1) * cellSize, top: (position.y + FEET_IN_TILE) * cellSize - cellSize * 0.4 / 3,
-            }}
-          />
+        {/* Characters stay on the board when they die, so the fall can be seen */}
+        <Actor actor={gameState.player} character={playerChar} cellSize={cellSize} now={now} won={status === 'VICTORY'} />
+        {gameState.enemies.map(enemy => (
+          <Actor key={enemy.id} actor={enemy} character={enemyChar} cellSize={cellSize} now={now} won={status === 'GAME_OVER' && !enemy.isDead} />
         ))}
-
-        {/* Player — kept rendered on death so the 'dead' sprite/skull shows instead of vanishing */}
-        <View
-          style={[
-            styles.entity,
-            {
-              left: gameState.player.position.x * cellSize + entityX,
-              top: gameState.player.position.y * cellSize + entityY,
-              width: entitySize,
-              height: entitySize,
-              opacity: gameState.player.isDead
-                ? 1
-                : gameNow() < gameState.player.damageFlashUntil
-                  ? (Math.floor(gameNow() / 120) % 2 === 0 ? 0.25 : 1)
-                  : 1,
-            },
-          ]}
-        >
-          <CharacterSprite
-            character={playerChar}
-            state={gameState.player.animState}
-            facing={gameState.player.facingDirection}
-            size={entitySize}
-            damageFlash={false}
-          />
-        </View>
-
-        {/* Enemies — kept rendered on death so the 'dead' sprite/skull shows instead of vanishing */}
-        {gameState.enemies.map(enemy => {
-          return (
-            <View
-              key={enemy.id}
-              style={[
-                styles.entity,
-                {
-                  left: enemy.position.x * cellSize + entityX,
-                  top: enemy.position.y * cellSize + entityY,
-                  width: entitySize,
-                  height: entitySize,
-                },
-              ]}
-            >
-              <CharacterSprite
-                character={enemyChar}
-                state={enemy.animState}
-                facing={enemy.facingDirection}
-                size={entitySize}
-              />
-            </View>
-          );
-        })}
 
         {/* Explosions */}
         {gameState.explosions.map(exp => (
@@ -263,8 +202,11 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
             explosion={exp}
             cellSize={cellSize}
             joins={fireJoins(exp)}
+            now={now}
           />
         ))}
+        <BoardEffects effects={effects.running()} now={now} cellSize={cellSize} />
+        {flash > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 20, backgroundColor: '#fff6d8', opacity: 0.35 * flash }]} />}
 
         {/* Countdown overlay */}
         {status === 'COUNTDOWN' && (
@@ -276,7 +218,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
         )}
 
         {/* Game-end overlay — brief feedback before the next game (or round result) loads */}
-        {(status === 'VICTORY' || status === 'GAME_OVER') && (
+        {showEnding && (
           <View style={styles.overlay}>
             <Text style={[styles.countdownText, { color: status === 'VICTORY' ? '#10b981' : '#ff4444', fontSize: 40 }]}>
               {status === 'VICTORY' ? 'GAME WON!' : 'GAME LOST'}
@@ -288,45 +230,37 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
         <Animated.View style={[styles.notifContainer, { opacity: notifOpacity }]}>
           {pickupNotif && <Text style={[styles.notifText, { color: arenaTheme.ambientGlow }]}>{pickupNotif}</Text>}
         </Animated.View>
-      </Animated.View>
+      </View>
     </View>
   );
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-const BombView = React.memo(({ bomb, cellSize, timerFraction }: {
-  bomb: Bomb; cellSize: number; timerFraction: number;
-}) => {
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.18, duration: Math.max(200, timerFraction * 400), useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 0.88, duration: Math.max(200, timerFraction * 400), useNativeDriver: true }),
-      ]),
-    );
-    pulse.start();
-    return () => pulse.stop();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const picture = timerFraction < 0.33 ? BOMBS.hot : timerFraction < 0.66 ? BOMBS.warm : BOMBS.calm;
-
+const BombView: React.FC<{ bomb: Bomb; cellSize: number; now: number }> = ({ bomb, cellSize, now }) => {
+  const placedAt = useRef(now).current;
+  const left = bomb.timer / CONFIG.BOMB_TIMER;
+  const picture = left < 0.33 ? BOMBS.hot : left < 0.66 ? BOMBS.warm : BOMBS.calm;
+  const spark = cellSize * (0.2 + 0.07 * Math.sin(now / 45));
   return (
-    <Animated.View
-      style={[
-        styles.entity,
-        {
-          left: bomb.position.x * cellSize, top: bomb.position.y * cellSize, width: cellSize, height: cellSize,
-          transform: [{ scale: pulseAnim }],
-        },
-      ]}
+    <View
+      style={{
+        position: 'absolute', zIndex: 8, width: cellSize, height: cellSize,
+        left: bomb.position.x * cellSize, top: bomb.position.y * cellSize,
+        transform: [{ scale: bombScale(now - placedAt, bomb.timer, CONFIG.BOMB_TIMER, bomb.controlled) }],
+      }}
     >
       <Picture source={picture} size={cellSize} />
-    </Animated.View>
+      {/* The burning end of the fuse, at 41,9 in the 48-unit drawing */}
+      <View
+        style={{
+          position: 'absolute', width: spark, height: spark, borderRadius: spark / 2, backgroundColor: '#fff3a0', opacity: 0.85,
+          left: cellSize * 41 / 48 - spark / 2, top: cellSize * 9 / 48 - spark / 2,
+        }}
+      />
+    </View>
   );
-});
+};
 
 /** Which neighbouring tiles burn too: up 1, right 2, down 4, left 8. */
 function fireJoins({ position: { x, y } }: Explosion): number {
@@ -334,33 +268,25 @@ function fireJoins({ position: { x, y } }: Explosion): number {
   return (burns(x, y - 1) ? 1 : 0) + (burns(x + 1, y) ? 2 : 0) + (burns(x, y + 1) ? 4 : 0) + (burns(x - 1, y) ? 8 : 0);
 }
 
-const ExplosionView = React.memo(({ explosion, cellSize, joins }: {
-  explosion: Explosion; cellSize: number; joins: number;
+const ExplosionView: React.FC<{ explosion: Explosion; cellSize: number; joins: number; now: number }> = ({
+  explosion, cellSize, joins, now,
 }) => {
-  const opacityAnim = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    // Clear to see for as long as it hurts, with a fade only at the very end.
-    Animated.timing(opacityAnim, {
-      toValue: 0.3, delay: CONFIG.EXPLOSION_DURATION * 0.65, duration: CONFIG.EXPLOSION_DURATION * 0.35, useNativeDriver: true,
-    }).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  const bornAt = useRef(now).current;
   const edge = cellSize / 48; // the picture reaches a little over the tile, so the parts join
   return (
-    <Animated.View
+    <View
       style={{
         position: 'absolute',
         left: explosion.position.x * cellSize - edge,
         top: explosion.position.y * cellSize - edge,
-        opacity: opacityAnim,
+        opacity: blastOpacity(now - bornAt, CONFIG.EXPLOSION_DURATION),
         zIndex: 5, // below entities (zIndex 10) — a character standing in fire must stay visible
       }}
     >
       <Picture source={FIRE[joins]} size={cellSize + 2 * edge} />
-    </Animated.View>
+    </View>
   );
-});
+};
 
 const Picture = React.memo(({ source, size }: { source: number; size: number }) => (
   <Image source={source} fadeDuration={0} style={{ width: size, height: size }} />
@@ -375,56 +301,27 @@ const Tile = React.memo(({ source, x, y, cellSize }: { source: number; x: number
   />
 ));
 
-const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize: number }) => {
-  const floatAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(0)).current;
+const PickupView: React.FC<{ pickup: Pickup; cellSize: number; now: number }> = ({ pickup, cellSize, now }) => {
+  const { x, y } = pickup.position;
+  const height = floatAt(now, x * 1.3 + y * 0.7);
+  const glow = cellSize * (1 + 0.1 * height);
+  const shadow = cellSize * (0.56 - 0.08 * height);
   const color = PICKUP_COLORS[pickup.type];
-  const badgeSize = cellSize - 8;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, { toValue: -4, duration: 600, useNativeDriver: true }),
-        Animated.timing(floatAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
-      ]),
-    ).start();
-    Animated.loop(
-      Animated.timing(pulseAnim, { toValue: 1, duration: 1100, useNativeDriver: true }),
-    ).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const ringScale = pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.7] });
-  const ringOpacity = pulseAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.5, 0.15, 0] });
-
   return (
-    <Animated.View
-      style={[
-        styles.entity,
-        {
-          left: pickup.position.x * cellSize, top: pickup.position.y * cellSize, width: cellSize, height: cellSize,
-          transform: [{ translateY: floatAnim }],
-        },
-      ]}
-    >
-      {/* Pulsing ring — reinforces "collect me" on top of the color/icon coding */}
-      <Animated.View
-        pointerEvents="none"
+    <View style={{ position: 'absolute', zIndex: 7, left: x * cellSize, top: y * cellSize, width: cellSize, height: cellSize }}>
+      <View
         style={{
-          position: 'absolute',
-          width: badgeSize,
-          height: badgeSize,
-          borderRadius: badgeSize * 0.3,
-          borderWidth: 2,
-          borderColor: color,
-          opacity: ringOpacity,
-          transform: [{ scale: ringScale }],
+          position: 'absolute', left: (cellSize - glow) / 2, top: (cellSize - glow) / 2, width: glow, height: glow,
+          borderRadius: glow * 0.34, backgroundColor: color, opacity: 0.3 + 0.14 * height,
         }}
       />
-      <Picture source={PICKUPS[pickup.type]} size={cellSize} />
-    </Animated.View>
+      <Image source={SHADOW} fadeDuration={0} style={{ position: 'absolute', left: (cellSize - shadow) / 2, top: cellSize * 0.84, width: shadow, height: shadow / 3 }} />
+      <View style={{ transform: [{ translateY: -cellSize * 0.05 * (1 + height) }] }}>
+        <Picture source={PICKUPS[pickup.type]} size={cellSize} />
+      </View>
+    </View>
   );
-});
+};
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
@@ -438,12 +335,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.08)',
-  },
-  entity: {
-    position: 'absolute',
-    zIndex: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   overlay: {
     ...StyleSheet.absoluteFill,
