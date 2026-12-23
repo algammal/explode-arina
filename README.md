@@ -11,6 +11,7 @@ Bomb arena game for Android and the web. Expo SDK 58, React Native, TypeScript.
 | `npm run check` | Types and engine tests: run before every push |
 | `npm run build:web` | Web version into `dist/` |
 | `npm run test:ui` | Plays the web build with two fingers and with the keyboard (once: `npx playwright install chromium-headless-shell`) |
+| `npm run art` | Redraw the board: floors, walls, crates, bombs, blasts, power-ups |
 | `npm run sprites` | Remake the small sprite sheets after changing art |
 | `npm run publish:test` | Check, build, and update the test site in `build/site/` |
 | `VERCEL_SCOPE=<team> npm run publish:live` | Send the build on the test site to Vercel, only when the owner says so |
@@ -22,3 +23,4 @@ Bomb arena game for Android and the web. Expo SDK 58, React Native, TypeScript.
 - `src/components/` drawing and controls. Controls use raw touches (`touch.ts`): with `Pressable` or `PanResponder` a second finger is ignored while the first one moves.
 - `src/components/charecters/` full-size original art. The game loads the small copies in `assets/sprites/`.
 - `src/components/useKeyboard.ts` keys for browsers; `joystick.ts` turns the thumb into a direction; `boardLayout.ts` places everything for phones and computers.
+- `scripts/art.mjs` draws the board art as code; a new arena look needs an entry there, in `src/game/assets/boardArt.ts` and in `src/game/engine/Settings.ts`.

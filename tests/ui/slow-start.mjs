@@ -16,7 +16,7 @@ async function playerVisible() {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 15) n++; // the ninja is blue-green, the floor brown
+    for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] * 1.6 && d[i + 1] > 45) n++; // the ninja's bright green hood; the floor is sand
     return n > 40;
   }, png);
 }

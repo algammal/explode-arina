@@ -19,14 +19,25 @@ interface Props {
   /** False while the pictures are still loading. */
   ready: boolean;
   onStart: () => void;
+  onSettings: () => void;
+  topInset: number;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, topInset }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
   return (
     <View style={styles.container}>
+      <Pressable
+        onPress={onSettings}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Settings"
+        style={({ pressed }) => [styles.settingsBtn, { top: topInset + 8 }, pressed && { opacity: 0.6 }]}
+      >
+        <Text allowFontScaling={false} style={styles.settingsIcon}>⚙️</Text>
+      </Pressable>
       <Text style={styles.logoEmoji}>💥</Text>
       <Text style={styles.title}>EXPLODE ARENA</Text>
 
@@ -88,6 +99,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
+  settingsBtn: {
+    position: 'absolute', right: 16, width: 48, height: 48, borderRadius: 24, zIndex: 1,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  settingsIcon: { fontSize: 24 },
   logoEmoji: { fontSize: 56, marginBottom: 4 },
   title: {
     color: '#ff6b00',

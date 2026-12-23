@@ -17,6 +17,8 @@ import { gameState } from './src/game/engine/GameState';
 import { pauseClock, resumeClock } from './src/game/engine/clock';
 import { clearActionRequests } from './src/game/engine/Input';
 import { lossReason, winReason } from './src/game/engine/resultText';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from './src/game/engine/Settings';
+import { SettingsPanel } from './src/components/SettingsPanel';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
 type AppScreen = 'HOME' | 'GAME';
@@ -38,6 +40,8 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   // Shown after every game. `after` is where the match stands once the player continues.
   const [ended, setEnded] = useState<{ result: GameResult; after: MatchProgress } | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { width, height } = useWindowDimensions();
   const layout = boardLayout(width, height, TOP_INSET, isComputer);
 
@@ -46,6 +50,7 @@ export default function App() {
 
   useEffect(() => {
     loadStats().then(setStats);
+    loadSettings().then(setSettings);
     loadProgress().then(saved => {
       if (!saved) return;
       gameState.progression = saved;
@@ -61,6 +66,9 @@ export default function App() {
     setRoundKey(k => k + 1);
     setScreen('GAME');
   }, []);
+
+  const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next); }, []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const pause = useCallback(() => {
     // Nothing to pause once the game is decided.
@@ -89,6 +97,13 @@ export default function App() {
     const back = BackHandler.addEventListener('hardwareBackPress', () => { pause(); return true; });
     return () => { app.remove(); back.remove(); };
   }, [screen, pause]);
+
+  // Android's back button closes the settings panel instead of the app.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { closeSettings(); return true; });
+    return () => back.remove();
+  }, [settingsOpen, closeSettings]);
 
   // Browser: Back opens the pause screen instead of leaving the site, and so does
   // switching to another window.
@@ -148,15 +163,21 @@ export default function App() {
   useKeyboard({
     playing: screen === 'GAME' && !paused && !ended,
     blockSpace: screen === 'GAME',
-    onPauseKey: screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
-    onEnter: screen === 'HOME' && spritesReady ? handleStart : undefined,
+    onPauseKey: settingsOpen ? closeSettings : screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
+    onEnter: screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined,
   });
 
   return (
     <SafeAreaView style={styles.container}>
       <SpritePreloader onReady={handleSpritesReady} />
       {screen === 'HOME' ? (
-        <HomeScreen stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady} onStart={handleStart} />
+        <>
+          <HomeScreen
+            stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady}
+            onStart={handleStart} onSettings={() => setSettingsOpen(true)} topInset={TOP_INSET}
+          />
+          {settingsOpen && <SettingsPanel settings={settings} onChange={changeSettings} onClose={closeSettings} />}
+        </>
       ) : (
         <>
           <View style={[styles.gameArea, (layout.sideways || layout.desktop) && { width: layout.width, alignSelf: 'center' }]}>
@@ -164,6 +185,7 @@ export default function App() {
               key={roundKey}
               characterId="shadow-ninja"
               arenaId="ancient-temple"
+              look={settings.look}
               matchProgress={matchProgress}
               layout={layout}
               onPause={pause}

@@ -14,13 +14,13 @@ export interface GameResult {
   score: string;
 }
 
-const Dim: React.FC<React.PropsWithChildren> = ({ children }) => (
-  <View style={styles.dim}>
-    <View style={styles.card}>{children}</View>
+export const Dim: React.FC<React.PropsWithChildren> = ({ children }) => (
+  <View style={overlayStyles.dim}>
+    <View style={overlayStyles.card}>{children}</View>
   </View>
 );
 
-const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean }> = ({ label, onPress, quiet }) => {
+export const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean }> = ({ label, onPress, quiet }) => {
   const ref = useRef<any>(null);
   // Browser: Enter presses the main button straight away.
   useEffect(() => { if (Platform.OS === 'web' && !quiet) ref.current?.focus(); }, [quiet]);
@@ -29,19 +29,19 @@ const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean 
       ref={ref}
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.button, quiet && styles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
+      style={({ pressed }) => [overlayStyles.button, quiet && overlayStyles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
     >
-      <Text style={[styles.buttonText, quiet && styles.quietText]}>{label}</Text>
+      <Text style={[overlayStyles.buttonText, quiet && overlayStyles.quietText]}>{label}</Text>
     </Pressable>
   );
 };
 
 export const PauseOverlay: React.FC<{ onResume: () => void; onExit: () => void }> = ({ onResume, onExit }) => (
   <Dim>
-    <Text style={styles.title}>PAUSED</Text>
+    <Text style={overlayStyles.title}>PAUSED</Text>
     <BigButton label="▶  RESUME" onPress={onResume} />
     <BigButton label="EXIT MATCH" onPress={onExit} quiet />
-    <Text style={styles.small}>If you exit, this match won't count as a win or a loss. You keep your XP.</Text>
+    <Text style={overlayStyles.small}>If you exit, this match won't count as a win or a loss. You keep your XP.</Text>
   </Dim>
 );
 
@@ -54,19 +54,19 @@ export const ResultOverlay: React.FC<{
     : (result.matchWon ? 'MATCH WON!' : 'MATCH LOST');
   return (
     <Dim>
-      <Text style={styles.emoji}>{result.won ? '🏆' : '💀'}</Text>
-      <Text style={[styles.title, { color }]}>{title}</Text>
-      <Text style={styles.reason}>{result.reason}</Text>
-      <Text style={styles.score}>{result.score}</Text>
-      <Text style={styles.xp}>+{result.xpEarned} XP</Text>
-      <View style={styles.level}><LevelBar progression={progression} color="#ff9933" /></View>
+      <Text style={overlayStyles.emoji}>{result.won ? '🏆' : '💀'}</Text>
+      <Text style={[overlayStyles.title, { color }]}>{title}</Text>
+      <Text style={overlayStyles.reason}>{result.reason}</Text>
+      <Text style={overlayStyles.score}>{result.score}</Text>
+      <Text style={overlayStyles.xp}>+{result.xpEarned} XP</Text>
+      <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" /></View>
       <BigButton label="CONTINUE" onPress={onContinue} />
-      <Text style={styles.small}>{result.next}</Text>
+      <Text style={overlayStyles.small}>{result.next}</Text>
     </Dim>
   );
 };
 
-const styles = StyleSheet.create({
+export const overlayStyles = StyleSheet.create({
   dim: {
     ...StyleSheet.absoluteFill, zIndex: 500, elevation: 50, alignItems: 'center', justifyContent: 'center',
     padding: 20, backgroundColor: 'rgba(5,3,12,0.82)',

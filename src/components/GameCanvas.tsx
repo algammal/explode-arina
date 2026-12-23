@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Text, Animated } from 'react-native';
+import { View, StyleSheet, Text, Animated, Image } from 'react-native';
 import { CONFIG } from '../game/config';
 import { CellType, Bomb, Explosion, Pickup, PickupType } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
@@ -7,20 +7,14 @@ import { update } from '../game/engine/GameLoop';
 import { ARENAS } from '../game/config/arenas';
 import { CHARACTERS } from '../game/config/characters';
 import { CharacterSprite } from './CharacterSprite';
-import { RemoteIcon } from './RemoteIcon';
 import { HUD } from './HUD';
 import { gameNow, isPaused } from '../game/engine/clock';
 import { BoardLayout } from './boardLayout';
 import { saveProgress } from '../game/engine/Progress';
+import { LookId } from '../game/engine/Settings';
+import { BOMBS, CRATE, FIRE, LOOKS, PICKUPS, SHADOW, WALL } from '../game/assets/boardArt';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
-
-const PICKUP_ICONS: Record<Exclude<PickupType, 'BOMB_CONTROL'>, string> = {
-  EXTRA_LIFE:   '❤️',
-  BOMB_RANGE:   '🔥',
-  SPEED:        '⚡',
-  EXTRA_BOMB:   '💣',
-};
 
 const PICKUP_LABEL: Record<PickupType, string> = {
   EXTRA_LIFE:   '+1 Life',
@@ -32,11 +26,15 @@ const PICKUP_LABEL: Record<PickupType, string> = {
 
 // Characters render larger than their grid tile for a chunkier arcade look;
 // collision/logic stays tile-based, only the visual box is scaled & centered.
-const SPRITE_SCALE = 1.5;
+const SPRITE_SCALE = 1.8;
+// The feet in a sprite frame (159 of 192 px, see scripts/sprites.mjs) stand low on the tile.
+const FEET_IN_FRAME = 159 / 192;
+const FEET_IN_TILE = 0.9;
 
 interface Props {
   characterId: string;
   arenaId: string;
+  look: LookId;
   matchProgress: MatchProgress;
   layout: BoardLayout;
   onPause: () => void;
@@ -44,14 +42,15 @@ interface Props {
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
   // Build the new game before the first draw, so the previous one never flashes up.
   useState(() => resetGameState(characterId, arenaId));
 
   const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
   const hudBeside = layout.sideways || layout.desktop;
   const entitySize = cellSize * SPRITE_SCALE;
-  const entityOffset = (cellSize - entitySize) / 2;
+  const entityX = (cellSize - entitySize) / 2;
+  const entityY = cellSize * FEET_IN_TILE - entitySize * FEET_IN_FRAME;
 
   const [tick, setTick] = useState(0);
   const [status, setStatus] = useState(gameState.status);
@@ -170,77 +169,13 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
           { transform: [{ translateX: shakeAnim }] },
         ]}
       >
-        {/* Background */}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: arenaTheme.floor }]} />
+        <Image source={LOOKS[look].floor} fadeDuration={0} style={{ position: 'absolute', width: gridPixelWidth, height: gridPixelHeight }} />
 
-        {/* Floor tiles */}
-        {gameState.arena.map((row, y) =>
-          row.map((cell, x) => {
-            if (cell === CellType.WALL) {
-              return (
-                <View
-                  key={`w${x}-${y}`}
-                  style={[
-                    styles.tile,
-                    {
-                      left: x * cellSize, top: y * cellSize,
-                      width: cellSize, height: cellSize,
-                      backgroundColor: arenaTheme.wall,
-                      borderWidth: 1,
-                      borderTopColor: arenaTheme.wallHighlight,
-                      borderLeftColor: arenaTheme.wallHighlight,
-                      borderRightColor: arenaTheme.wallShadow,
-                      borderBottomColor: arenaTheme.wallShadow,
-                      borderRadius: 2,
-                    },
-                  ]}
-                >
-                  <View style={[styles.tileInner, { backgroundColor: 'rgba(0,0,0,0.12)' }]} />
-                </View>
-              );
-            }
-            if (cell === CellType.BLOCK) {
-              return (
-                <View
-                  key={`b${x}-${y}`}
-                  style={[
-                    styles.tile,
-                    {
-                      left: x * cellSize + 1, top: y * cellSize + 1,
-                      width: cellSize - 2, height: cellSize - 2,
-                      backgroundColor: arenaTheme.block,
-                      borderWidth: 1,
-                      borderTopColor: arenaTheme.blockHighlight,
-                      borderLeftColor: arenaTheme.blockHighlight,
-                      borderRightColor: arenaTheme.blockShadow,
-                      borderBottomColor: arenaTheme.blockShadow,
-                      borderRadius: 3,
-                    },
-                  ]}
-                >
-                  {/* Crack lines */}
-                  <View style={{ position: 'absolute', top: '45%', left: 3, right: 3, height: 1, backgroundColor: 'rgba(0,0,0,0.25)' }} />
-                  <View style={{ position: 'absolute', left: '45%', top: 3, bottom: 3, width: 1, backgroundColor: 'rgba(0,0,0,0.25)' }} />
-                </View>
-              );
-            }
-            return (
-              <View
-                key={`f${x}-${y}`}
-                style={[
-                  styles.tile,
-                  {
-                    left: x * cellSize, top: y * cellSize,
-                    width: cellSize, height: cellSize,
-                    backgroundColor: arenaTheme.floor,
-                    borderWidth: 0.5,
-                    borderColor: arenaTheme.floorBorder,
-                  },
-                ]}
-              />
-            );
-          })
-        )}
+        {/* Row by row, so each shadow falls on the floor but not on the next wall */}
+        {gameState.arena.map((row, y) => row.map((cell, x) =>
+          cell === CellType.EMPTY ? null : (
+            <Tile key={`${x}-${y}`} source={cell === CellType.WALL ? WALL : CRATE} x={x} y={y} cellSize={cellSize} />
+          )))}
 
         {/* Pickups */}
         {gameState.pickups.map(pickup => (
@@ -257,13 +192,26 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
           />
         ))}
 
+        {/* Shadows under the feet */}
+        {[gameState.player, ...gameState.enemies].map(({ id, position }) => (
+          <Image
+            key={id}
+            source={SHADOW}
+            fadeDuration={0}
+            style={{
+              position: 'absolute', zIndex: 9, width: cellSize * 0.8, height: cellSize * 0.8 / 3,
+              left: (position.x + 0.1) * cellSize, top: (position.y + FEET_IN_TILE) * cellSize - cellSize * 0.4 / 3,
+            }}
+          />
+        ))}
+
         {/* Player — kept rendered on death so the 'dead' sprite/skull shows instead of vanishing */}
         <View
           style={[
             styles.entity,
             {
-              left: gameState.player.position.x * cellSize + entityOffset,
-              top: gameState.player.position.y * cellSize + entityOffset,
+              left: gameState.player.position.x * cellSize + entityX,
+              top: gameState.player.position.y * cellSize + entityY,
               width: entitySize,
               height: entitySize,
               opacity: gameState.player.isDead
@@ -291,8 +239,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
               style={[
                 styles.entity,
                 {
-                  left: enemy.position.x * cellSize + entityOffset,
-                  top: enemy.position.y * cellSize + entityOffset,
+                  left: enemy.position.x * cellSize + entityX,
+                  top: enemy.position.y * cellSize + entityY,
                   width: entitySize,
                   height: entitySize,
                 },
@@ -314,7 +262,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
             key={exp.id}
             explosion={exp}
             cellSize={cellSize}
-            glowColor={arenaTheme.ambientGlow}
+            joins={fireJoins(exp)}
           />
         ))}
 
@@ -338,7 +286,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
 
         {/* Level-up / pickup notification */}
         <Animated.View style={[styles.notifContainer, { opacity: notifOpacity }]}>
-          <Text style={[styles.notifText, { color: arenaTheme.ambientGlow }]}>{pickupNotif}</Text>
+          {pickupNotif && <Text style={[styles.notifText, { color: arenaTheme.ambientGlow }]}>{pickupNotif}</Text>}
         </Animated.View>
       </Animated.View>
     </View>
@@ -363,78 +311,69 @@ const BombView = React.memo(({ bomb, cellSize, timerFraction }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const urgency = timerFraction < 0.33 ? '#ff2200' : timerFraction < 0.66 ? '#ff8800' : '#222222';
+  const picture = timerFraction < 0.33 ? BOMBS.hot : timerFraction < 0.66 ? BOMBS.warm : BOMBS.calm;
 
   return (
     <Animated.View
       style={[
         styles.entity,
         {
-          left: bomb.position.x * cellSize + 4,
-          top: bomb.position.y * cellSize + 4,
-          width: cellSize - 8,
-          height: cellSize - 8,
-          backgroundColor: urgency,
-          borderRadius: (cellSize - 8) / 2,
-          borderWidth: 2,
-          borderColor: '#444',
+          left: bomb.position.x * cellSize, top: bomb.position.y * cellSize, width: cellSize, height: cellSize,
           transform: [{ scale: pulseAnim }],
-          shadowColor: urgency,
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 0.9,
-          shadowRadius: 8,
-          elevation: 8,
         },
       ]}
     >
-      <View style={{ position: 'absolute', top: -4, right: 3, width: 5, height: 5, borderRadius: 3, backgroundColor: '#ff4444' }} />
-      <View style={{ position: 'absolute', top: 4, left: 4, width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' }} />
-      <Text style={{ fontSize: cellSize * 0.28, textAlign: 'center' }}>💣</Text>
+      <Picture source={picture} size={cellSize} />
     </Animated.View>
   );
 });
 
-const ExplosionView = React.memo(({ explosion, cellSize, glowColor }: {
-  explosion: Explosion; cellSize: number; glowColor: string;
+/** Which neighbouring tiles burn too: up 1, right 2, down 4, left 8. */
+function fireJoins({ position: { x, y } }: Explosion): number {
+  const burns = (bx: number, by: number) => gameState.explosions.some(e => e.position.x === bx && e.position.y === by);
+  return (burns(x, y - 1) ? 1 : 0) + (burns(x + 1, y) ? 2 : 0) + (burns(x, y + 1) ? 4 : 0) + (burns(x - 1, y) ? 8 : 0);
+}
+
+const ExplosionView = React.memo(({ explosion, cellSize, joins }: {
+  explosion: Explosion; cellSize: number; joins: number;
 }) => {
-  const scaleAnim = useRef(new Animated.Value(0.3)).current;
   const opacityAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.parallel([
-      Animated.spring(scaleAnim, { toValue: 1, friction: 3, tension: 120, useNativeDriver: true }),
-      Animated.timing(opacityAnim, { toValue: 0.1, duration: CONFIG.EXPLOSION_DURATION, useNativeDriver: true }),
-    ]).start();
+    // Clear to see for as long as it hurts, with a fade only at the very end.
+    Animated.timing(opacityAnim, {
+      toValue: 0.3, delay: CONFIG.EXPLOSION_DURATION * 0.65, duration: CONFIG.EXPLOSION_DURATION * 0.35, useNativeDriver: true,
+    }).start();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const edge = cellSize / 48; // the picture reaches a little over the tile, so the parts join
   return (
     <Animated.View
-      style={[
-        styles.tile,
-        {
-          left: explosion.position.x * cellSize,
-          top:  explosion.position.y * cellSize,
-          width: cellSize,
-          height: cellSize,
-          backgroundColor: '#ff6b00',
-          opacity: opacityAnim,
-          transform: [{ scale: scaleAnim }],
-          borderRadius: 4,
-          zIndex: 5, // below entities (zIndex 10) — a character standing in fire must stay visible
-          justifyContent: 'center',
-          alignItems: 'center',
-          shadowColor: '#ff6b00',
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 1,
-          shadowRadius: 10,
-          elevation: 6,
-        },
-      ]}
+      style={{
+        position: 'absolute',
+        left: explosion.position.x * cellSize - edge,
+        top: explosion.position.y * cellSize - edge,
+        opacity: opacityAnim,
+        zIndex: 5, // below entities (zIndex 10) — a character standing in fire must stay visible
+      }}
     >
-      <View style={{ width: cellSize * 0.55, height: cellSize * 0.55, backgroundColor: '#ffd700', borderRadius: cellSize * 0.28 }} />
+      <Picture source={FIRE[joins]} size={cellSize + 2 * edge} />
     </Animated.View>
   );
 });
+
+const Picture = React.memo(({ source, size }: { source: number; size: number }) => (
+  <Image source={source} fadeDuration={0} style={{ width: size, height: size }} />
+));
+
+/** A wall or crate. Its picture is 54 units wide for a 48-unit tile, to leave room for the shadow. */
+const Tile = React.memo(({ source, x, y, cellSize }: { source: number; x: number; y: number; cellSize: number }) => (
+  <Image
+    source={source}
+    fadeDuration={0}
+    style={{ position: 'absolute', left: x * cellSize, top: y * cellSize, width: cellSize * 54 / 48, height: cellSize * 54 / 48 }}
+  />
+));
 
 const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize: number }) => {
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -463,10 +402,7 @@ const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize:
       style={[
         styles.entity,
         {
-          left: pickup.position.x * cellSize + 4,
-          top:  pickup.position.y * cellSize + 4,
-          width: badgeSize,
-          height: badgeSize,
+          left: pickup.position.x * cellSize, top: pickup.position.y * cellSize, width: cellSize, height: cellSize,
           transform: [{ translateY: floatAnim }],
         },
       ]}
@@ -478,34 +414,14 @@ const PickupView = React.memo(({ pickup, cellSize }: { pickup: Pickup; cellSize:
           position: 'absolute',
           width: badgeSize,
           height: badgeSize,
-          borderRadius: badgeSize / 2,
-          borderWidth: 1.5,
+          borderRadius: badgeSize * 0.3,
+          borderWidth: 2,
           borderColor: color,
           opacity: ringOpacity,
           transform: [{ scale: ringScale }],
         }}
       />
-      <View
-        style={{
-          width: badgeSize,
-          height: badgeSize,
-          borderRadius: badgeSize / 2,
-          backgroundColor: `${color}26`,
-          borderWidth: 1.5,
-          borderColor: color,
-          justifyContent: 'center',
-          alignItems: 'center',
-          shadowColor: color,
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 0.9,
-          shadowRadius: 8,
-          elevation: 6,
-        }}
-      >
-        {pickup.type === 'BOMB_CONTROL'
-          ? <RemoteIcon size={cellSize * 0.56} />
-          : <Text style={{ fontSize: cellSize * 0.4 }}>{PICKUP_ICONS[pickup.type]}</Text>}
-      </View>
+      <Picture source={PICKUPS[pickup.type]} size={cellSize} />
     </Animated.View>
   );
 });
@@ -522,14 +438,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.08)',
-  },
-  tile: {
-    position: 'absolute',
-  },
-  tileInner: {
-    position: 'absolute',
-    top: 3, left: 3, right: 3, bottom: 3,
-    borderRadius: 2,
   },
   entity: {
     position: 'absolute',
@@ -563,9 +471,11 @@ const styles = StyleSheet.create({
     fontSize: 22,
     textAlign: 'center',
     fontWeight: '900',
-    letterSpacing: 2,
-    textShadowColor: 'rgba(0,0,0,0.7)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
+    letterSpacing: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(30,22,48,0.88)', // readable on a light floor
   },
 });

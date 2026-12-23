@@ -39,7 +39,7 @@ export const CharacterSprite: React.FC<Props> = ({
           mirror={mirror}
         />
         {state === 'damage' && (
-          <View style={[StyleSheet.absoluteFill, styles.damageTint, { borderRadius: size * 0.22 }]} />
+          <View style={[styles.damageTint, { borderRadius: size * 0.3 }]} />
         )}
         {state === 'place_bomb' && (
           <Text style={[styles.stateIndicator, { fontSize: size * 0.25 }]}>💣</Text>
@@ -99,6 +99,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   damageTint: {
+    position: 'absolute', left: '22%', right: '22%', top: '13%', bottom: '15%', // the drawn body, not the empty frame
     backgroundColor: 'rgba(255,0,0,0.35)',
   },
   body: {
