@@ -1,28 +1,38 @@
-// Makes the small sprite sheets the game loads from the full-size originals.
-// The originals have 512 px frames; on screen a character is at most about 170 px.
+// Makes everything the game shows of a character from the full-size originals: small sheets,
+// outfit colours, border colours, and where the head is (for hats). It also writes
+// src/game/assets/characterSheets.ts, because Metro needs every picture named in code.
 // Run after adding or changing art: npm run sprites
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
-const FRAME = 192;
+const FRAME = 192; // the originals have 512 px frames; on screen a character is at most about 170 px
 const SRC = 'src/components/charecters';
 const OUT = 'assets/sprites';
-const CHARACTERS = ['ninja', 'witch'];
 const ANIMATIONS = ['idle-up', 'idle-down', 'idle-right', 'walk-up', 'walk-down', 'walk-right'];
 
 // Some poses were drawn bigger or smaller than the others, so the character changed size when
-// turning. Every pose of these characters gets the same height and stands on the same line.
-const SAME_SIZE = { ninja: { height: 130, feet: 159 }, witch: { height: 130, feet: 159 } };
-const OUTLINE = 3; // white edge in small-frame pixels, so dark characters stand out on any floor
+// turning. Every pose gets the same height and stands on the same line.
+const HEIGHT = 130;
+const FEET = 159;
 
-/** Average drawn height and lowest row of the frames, in small-frame pixels. */
+// Which colours of the drawing are cloth (hues in degrees), and what each outfit turns them into.
+const CHARACTERS = {
+  ninja: { from: 95, to: 215, minSaturation: 0.2, outfits: { ruby: { hue: 352 }, ocean: { hue: 212, light: 1.25 }, gold: { hue: 44, light: 1.15 } } },
+  witch: { from: 225, to: 345, minSaturation: 0.05, outfits: { ruby: { hue: 352, rich: 0.35, light: 1.35 }, ocean: { hue: 212, rich: 0.35, light: 1.45 }, gold: { hue: 40, rich: 0.4, light: 1.6 } } },
+};
+const BORDER = 3; // in small-frame pixels
+const BORDERS = { white: [255, 255, 255], gold: [255, 200, 40], red: [255, 60, 60], blue: [70, 160, 255] };
+
+const at = (x, y) => (y * FRAME + x) * 4;
+
+/** Average drawn height and lowest row of the frames. */
 async function measure(frames) {
   const rows = await Promise.all(frames.map(async frame => {
-    const { data, info } = await sharp(frame).resize(FRAME, FRAME).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const data = await sharp(frame).resize(FRAME, FRAME).ensureAlpha().raw().toBuffer();
     let top = FRAME, bottom = 0;
-    for (let i = 3; i < data.length; i += info.channels) {
+    for (let i = 3; i < data.length; i += 4) {
       if (data[i] <= 40) continue;
-      const y = Math.floor(i / info.channels / info.width);
+      const y = Math.floor(i / 4 / FRAME);
       top = Math.min(top, y);
       bottom = Math.max(bottom, y);
     }
@@ -32,64 +42,99 @@ async function measure(frames) {
   return { height: average('height'), feet: average('feet') };
 }
 
-/** Puts a white edge around the drawing. */
-async function outline(frame) {
-  const { data, info } = await sharp(frame).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width, height } = info;
-  const edge = Buffer.alloc(data.length, 255);
-  const reach = Math.ceil(OUTLINE);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    let alpha = 0;
-    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-      const [nx, ny] = [x + dx, y + dy];
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const near = Math.min(1, Math.max(0, OUTLINE + 0.5 - Math.hypot(dx, dy)));
-      alpha = Math.max(alpha, near * data[(ny * width + nx) * 4 + 3]);
-    }
-    edge[(y * width + x) * 4 + 3] = alpha;
+/** Middle of the highest part of the drawing. */
+function headOf(data) {
+  for (let y = 0; y < FRAME; y++) for (let x = 0; x < FRAME; x++) {
+    if (data[at(x, y) + 3] < 128) continue;
+    let sum = 0, n = 0;
+    for (let yy = y; yy < y + 10; yy++) for (let xx = 0; xx < FRAME; xx++) if (data[at(xx, yy) + 3] >= 128) { sum += xx; n++; }
+    return { x: Math.round(sum / n), y };
   }
-  return sharp(edge, { raw: { width, height, channels: 4 } }).composite([{ input: frame }]).png().toBuffer();
+  return { x: FRAME / 2, y: 0 };
 }
 
-for (const character of CHARACTERS) {
+function dye(data, { from, to, minSaturation }, { hue, rich = 0, light = 1 }) {
+  const out = Buffer.from(data);
+  for (let i = 0; i < out.length; i += 4) {
+    if (!out[i + 3]) continue;
+    const [r, g, b] = [out[i] / 255, out[i + 1] / 255, out[i + 2] / 255];
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!d) continue;
+    const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    if (h < from || h > to || d / max < minSaturation) continue;
+    const s = Math.min(1, d / max + rich), v = Math.min(1, max * light);
+    const f = n => { const k = (n + hue / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); };
+    out[i] = f(5); out[i + 1] = f(3); out[i + 2] = f(1);
+  }
+  return out;
+}
+
+/** How solid a border around the drawing is at every pixel. */
+function edgeOf(data) {
+  const edge = new Uint8Array(FRAME * FRAME);
+  for (let y = 0; y < FRAME; y++) for (let x = 0; x < FRAME; x++) {
+    for (let dy = -BORDER; dy <= BORDER; dy++) for (let dx = -BORDER; dx <= BORDER; dx++) {
+      const [nx, ny] = [x + dx, y + dy];
+      if (nx < 0 || ny < 0 || nx >= FRAME || ny >= FRAME) continue;
+      const near = Math.min(1, Math.max(0, BORDER + 0.5 - Math.hypot(dx, dy)));
+      edge[y * FRAME + x] = Math.max(edge[y * FRAME + x], near * data[at(nx, ny) + 3]);
+    }
+  }
+  return edge;
+}
+
+await rm(OUT, { recursive: true, force: true });
+const code = [];
+for (const [character, cloth] of Object.entries(CHARACTERS)) {
   await mkdir(`${OUT}/${character}`, { recursive: true });
   for (const animation of ANIMATIONS) {
     const name = `${character}/${character}-${animation}`;
-    const data = JSON.parse(await readFile(`${SRC}/${name}.json`, 'utf8'));
+    const { frames: map } = JSON.parse(await readFile(`${SRC}/${name}.json`, 'utf8'));
     const sheet = await readFile(`${SRC}/${name}.png`);
-    const entries = Object.entries(data.frames);
+    const entries = Object.entries(map);
     const columns = Math.ceil(Math.sqrt(entries.length));
     const size = { w: columns * FRAME, h: Math.ceil(entries.length / columns) * FRAME };
 
+    // Frame by frame, so neighbouring frames cannot bleed into each other.
     const originals = await Promise.all(entries.map(([, f]) =>
       sharp(sheet).extract({ left: f.x, top: f.y, width: f.w, height: f.h }).png().toBuffer()));
-    const want = SAME_SIZE[character];
-    const drawn = want && await measure(originals);
-    const scale = want ? want.height / drawn.height : 1;
+    const drawn = await measure(originals);
+    const scale = HEIGHT / drawn.height;
     const scaled = Math.round(FRAME * scale);
-    const cut = {
-      left: FRAME + Math.round((scaled - FRAME) / 2),
-      top: FRAME + (want ? Math.round(drawn.feet * scale - want.feet) : 0),
-      width: FRAME, height: FRAME,
-    };
-
-    // Frame by frame, so neighbouring frames cannot bleed into each other.
-    const frames = {};
-    const layers = await Promise.all(entries.map(async ([key, f], i) => {
-      const x = (i % columns) * FRAME;
-      const y = Math.floor(i / columns) * FRAME;
-      frames[key] = { x, y, w: FRAME, h: FRAME, duration: f.duration };
-      let input = await sharp(originals[i]).resize(scaled, scaled, { fit: 'fill' }).png().toBuffer();
-      if (want) {
-        const clear = { r: 0, g: 0, b: 0, alpha: 0 };
-        input = await sharp(input).extend({ top: FRAME, bottom: FRAME, left: FRAME, right: FRAME, background: clear }).png().toBuffer();
-        input = await outline(await sharp(input).extract(cut).png().toBuffer());
-      }
-      return { input, left: x, top: y };
+    const cut = { left: FRAME + Math.round((scaled - FRAME) / 2), top: FRAME + Math.round(drawn.feet * scale - FEET), width: FRAME, height: FRAME };
+    const small = await Promise.all(originals.map(async original => {
+      const big = await sharp(original).resize(scaled, scaled, { fit: 'fill' })
+        .extend({ top: FRAME, bottom: FRAME, left: FRAME, right: FRAME, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      return sharp(big).extract(cut).ensureAlpha().raw().toBuffer();
     }));
-    await sharp({ create: { width: size.w, height: size.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite(layers).webp({ quality: 88, alphaQuality: 95 }).toFile(`${OUT}/${name}.webp`);
-    await writeFile(`${OUT}/${name}.json`, JSON.stringify({ frames, meta: { size, frame_size: { w: FRAME, h: FRAME } } }) + '\n');
-    console.log(name, `${size.w}x${size.h}`, Math.round((await stat(`${OUT}/${name}.webp`)).size / 1024), 'KB');
+
+    const place = i => ({ x: (i % columns) * FRAME, y: Math.floor(i / columns) * FRAME });
+    const save = (file, frames, quality) =>
+      sharp({ create: { width: size.w, height: size.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite(frames.map((input, i) => ({ input, raw: { width: FRAME, height: FRAME, channels: 4 }, left: place(i).x, top: place(i).y })))
+        .webp({ quality, alphaQuality: 90 }).toFile(`${OUT}/${character}/${file}-${animation}.webp`);
+
+    await save('classic', small, 86);
+    for (const [outfit, colour] of Object.entries(cloth.outfits)) await save(outfit, small.map(f => dye(f, cloth, colour)), 84);
+    const edges = small.map(edgeOf);
+    for (const [border, rgb] of Object.entries(BORDERS)) {
+      await save(`border-${border}`, edges.map(edge => {
+        const out = Buffer.alloc(FRAME * FRAME * 4);
+        edge.forEach((alpha, i) => { out[i * 4] = rgb[0]; out[i * 4 + 1] = rgb[1]; out[i * 4 + 2] = rgb[2]; out[i * 4 + 3] = alpha; });
+        return out;
+      }), 60);
+    }
+    const frames = Object.fromEntries(entries.map(([key], i) => [key, { ...place(i), w: FRAME, h: FRAME, head: headOf(small[i]) }]));
+    await writeFile(`${OUT}/${character}/${animation}.json`, JSON.stringify({ frames, meta: { size, frame_size: { w: FRAME, h: FRAME } } }) + '\n');
+    console.log(character, animation);
   }
+
+  const list = (file, indent) => ANIMATIONS.map(a => `${indent}'${a}': require('../../../${OUT}/${character}/${file.replace('*', a)}'),`).join('\n');
+  const group = (names, prefix) => names.map(n => `      ${n}: {\n${list(`${prefix}${n}-*.webp`, '        ')}\n      },`).join('\n');
+  code.push(`  ${character}: {
+    data: {\n${list('*.json', '      ')}\n    },
+    outfits: {\n${group(['classic', ...Object.keys(cloth.outfits)], '')}\n    },
+    borders: {\n${group(Object.keys(BORDERS), 'border-')}\n    },
+  },`);
 }
+await writeFile('src/game/assets/characterSheets.ts', `// Written by \`npm run sprites\`. Do not change by hand.\n\nexport const SHEETS = {\n${code.join('\n')}\n};\n`);

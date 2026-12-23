@@ -5,7 +5,7 @@ import { CellType, Bomb, Explosion, Pickup, PickupType } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
 import { update } from '../game/engine/GameLoop';
 import { ARENAS } from '../game/config/arenas';
-import { CHARACTERS } from '../game/config/characters';
+import { Dress } from '../game/assets/characterSprites';
 import { Actor } from './Actor';
 import { BoardEffects } from './BoardEffects';
 import { createEffects, flashStrength } from './boardEvents';
@@ -35,6 +35,8 @@ interface Props {
   characterId: string;
   arenaId: string;
   look: LookId;
+  playerDress: Dress;
+  enemyDress: Dress;
   matchProgress: MatchProgress;
   layout: BoardLayout;
   onPause: () => void;
@@ -42,7 +44,7 @@ interface Props {
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
   // Build the new game before the first draw, so the previous one never flashes up.
   useState(() => resetGameState(characterId, arenaId));
 
@@ -137,8 +139,6 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
   }, [characterId, arenaId]);
 
   const arenaTheme = ARENAS.find(a => a.id === arenaId)?.theme ?? ARENAS[0].theme;
-  const playerChar = CHARACTERS.find(c => c.id === gameState.player.characterId) ?? CHARACTERS[0];
-  const enemyChar  = CHARACTERS.find(c => c.id === 'void-specter') ?? CHARACTERS[2]; // enemy uses the Witch sprite pack
 
   const now = gameNow();
   const jolt = calm ? { x: 0, y: 0 } : shake(now - effects.times.blast);
@@ -190,9 +190,9 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, matchP
         ))}
 
         {/* Characters stay on the board when they die, so the fall can be seen */}
-        <Actor actor={gameState.player} character={playerChar} cellSize={cellSize} now={now} won={status === 'VICTORY'} />
+        <Actor actor={gameState.player} dress={playerDress} cellSize={cellSize} now={now} won={status === 'VICTORY'} />
         {gameState.enemies.map(enemy => (
-          <Actor key={enemy.id} actor={enemy} character={enemyChar} cellSize={cellSize} now={now} won={status === 'GAME_OVER' && !enemy.isDead} />
+          <Actor key={enemy.id} actor={enemy} dress={enemyDress} cellSize={cellSize} now={now} won={status === 'GAME_OVER' && !enemy.isDead} />
         ))}
 
         {/* Explosions */}

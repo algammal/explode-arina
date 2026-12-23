@@ -1,14 +1,15 @@
-// ─── Sprite-sheet data for characters with real art ───────────────────────────
+// ─── Characters: poses, outfits, borders and hats ─────────────────────────────
 // Full-size originals live in src/components/charecters/<key>/; the game loads the
-// small copies in assets/sprites/<key>/, made by `npm run sprites`. Metro requires static string
-// literals, so every sheet + frame-map is required explicitly below.
+// pictures in assets/sprites/<key>/, made by `npm run sprites`.
+import { SHEETS } from './characterSheets';
 
 export interface SpriteFrame {
   x: number;
   y: number;
   w: number;
   h: number;
-  duration: number;
+  /** Top of the head inside the frame, where a hat sits. */
+  head: { x: number; y: number };
 }
 
 export interface SpriteSheetData {
@@ -21,93 +22,51 @@ export interface SpriteSheetData {
 
 export interface SpriteAnimation {
   sheet: number; // require() result (RN asset module id)
+  border: number | null;
   data: SpriteSheetData;
 }
 
-type Cardinal = 'UP' | 'DOWN' | 'RIGHT';
+export type CharacterSpriteKey = keyof typeof SHEETS;
+export const CHARACTER_KEYS = ['ninja', 'witch'] as const satisfies readonly CharacterSpriteKey[];
+export const OUTFIT_IDS = ['classic', 'ruby', 'ocean', 'gold'] as const;
+export const HAT_IDS = ['none', 'crown', 'party', 'halo', 'bow'] as const;
+export const BORDER_IDS = ['none', 'white', 'gold', 'red', 'blue'] as const;
+export type HatId = (typeof HAT_IDS)[number];
 
-export interface CharacterSpriteSet {
-  idle: Record<Cardinal, SpriteAnimation>;
-  walk: Record<Cardinal, SpriteAnimation>;
+/** Everything about how one character is dressed. */
+export interface Dress {
+  character: CharacterSpriteKey;
+  outfit: (typeof OUTFIT_IDS)[number];
+  hat: HatId;
+  border: (typeof BORDER_IDS)[number];
 }
+export const plainDress = (character: CharacterSpriteKey): Dress => ({ character, outfit: 'classic', hat: 'none', border: 'none' });
 
-export type CharacterSpriteKey = 'ninja' | 'witch';
-
-export const CHARACTER_SPRITES: Record<CharacterSpriteKey, CharacterSpriteSet> = {
-  ninja: {
-    idle: {
-      UP: {
-        sheet: require('../../../assets/sprites/ninja/ninja-idle-up.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-idle-up.json'),
-      },
-      DOWN: {
-        sheet: require('../../../assets/sprites/ninja/ninja-idle-down.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-idle-down.json'),
-      },
-      RIGHT: {
-        sheet: require('../../../assets/sprites/ninja/ninja-idle-right.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-idle-right.json'),
-      },
-    },
-    walk: {
-      UP: {
-        sheet: require('../../../assets/sprites/ninja/ninja-walk-up.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-walk-up.json'),
-      },
-      DOWN: {
-        sheet: require('../../../assets/sprites/ninja/ninja-walk-down.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-walk-down.json'),
-      },
-      RIGHT: {
-        sheet: require('../../../assets/sprites/ninja/ninja-walk-right.webp'),
-        data: require('../../../assets/sprites/ninja/ninja-walk-right.json'),
-      },
-    },
-  },
-  witch: {
-    idle: {
-      UP: {
-        sheet: require('../../../assets/sprites/witch/witch-idle-up.webp'),
-        data: require('../../../assets/sprites/witch/witch-idle-up.json'),
-      },
-      DOWN: {
-        sheet: require('../../../assets/sprites/witch/witch-idle-down.webp'),
-        data: require('../../../assets/sprites/witch/witch-idle-down.json'),
-      },
-      RIGHT: {
-        sheet: require('../../../assets/sprites/witch/witch-idle-right.webp'),
-        data: require('../../../assets/sprites/witch/witch-idle-right.json'),
-      },
-    },
-    walk: {
-      UP: {
-        sheet: require('../../../assets/sprites/witch/witch-walk-up.webp'),
-        data: require('../../../assets/sprites/witch/witch-walk-up.json'),
-      },
-      DOWN: {
-        sheet: require('../../../assets/sprites/witch/witch-walk-down.webp'),
-        data: require('../../../assets/sprites/witch/witch-walk-down.json'),
-      },
-      RIGHT: {
-        sheet: require('../../../assets/sprites/witch/witch-walk-right.webp'),
-        data: require('../../../assets/sprites/witch/witch-walk-right.json'),
-      },
-    },
-  },
+export const HATS: Record<Exclude<HatId, 'none'>, number> = {
+  crown: require('../../../assets/art/hat-crown.webp'),
+  party: require('../../../assets/art/hat-party.webp'),
+  halo: require('../../../assets/art/hat-halo.webp'),
+  bow: require('../../../assets/art/hat-bow.webp'),
 };
 
-const animationLists = new Map<CharacterSpriteSet, SpriteAnimation[]>();
+type Pose = keyof (typeof SHEETS)['ninja']['data'];
+export type CharacterSprites = Record<Pose, SpriteAnimation>;
+const made = new Map<string, CharacterSprites>();
 
-/** Every animation of one character, as a stable list. */
-export function allAnimations(set: CharacterSpriteSet): SpriteAnimation[] {
-  let list = animationLists.get(set);
-  if (!list) {
-    list = [...Object.values(set.idle), ...Object.values(set.walk)];
-    animationLists.set(set, list);
+/** The six animations of a character in the chosen outfit; the same object every time. */
+export function spritesOf({ character, outfit, border }: Dress): CharacterSprites {
+  const id = `${character} ${outfit} ${border}`;
+  let sprites = made.get(id);
+  if (!sprites) {
+    const { data, outfits, borders } = SHEETS[character];
+    sprites = Object.fromEntries((Object.keys(data) as Pose[]).map(pose => [pose, {
+      data: data[pose], sheet: outfits[outfit][pose], border: border === 'none' ? null : borders[border][pose],
+    }])) as CharacterSprites;
+    made.set(id, sprites);
   }
-  return list;
+  return sprites;
 }
 
-/** Every sheet in the game, for loading before the first match. */
-export const ALL_SHEETS: number[] = Object.values(CHARACTER_SPRITES)
-  .flatMap(set => allAnimations(set).map(a => a.sheet));
+/** Every picture a dressed character needs, for loading before the match. */
+export const picturesOf = (dress: Dress): number[] =>
+  Object.values(spritesOf(dress)).flatMap(a => (a.border === null ? [a.sheet] : [a.sheet, a.border]));

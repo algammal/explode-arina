@@ -26,6 +26,24 @@ export interface CharacterData {
 
 export const CHARACTERS: CharacterData[] = [
   {
+    // Plays exactly like the Shadow Ninja; the characters get different strengths in a later stage.
+    id: 'little-witch',
+    name: 'Little Witch',
+    description: 'Clever, stubborn, and never without her cat.',
+    emoji: '🧙‍♀️',
+    color: '#a855f7',
+    borderColor: '#9333ea',
+    spriteKey: 'witch',
+    rarity: 'common',
+    unlocked: true,
+    price: 0,
+    levelRequired: 1,
+    baseSpeed: 5,
+    baseBombCount: 1,
+    baseExplosionRange: 1,
+    baseHealth: 3,
+  },
+  {
     id: 'shadow-ninja',
     name: 'Shadow Ninja',
     description: 'A swift ninja who strikes from the darkness.',
@@ -108,5 +126,8 @@ export const CHARACTERS: CharacterData[] = [
     baseHealth: 2,
   },
 ];
+
+/** The character a player gets for each set of pictures. */
+export const PLAYABLE = { ninja: 'shadow-ninja', witch: 'little-witch' } as const;
 
 export const DEFAULT_CHARACTER_ID = 'shadow-ninja';

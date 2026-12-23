@@ -28,6 +28,7 @@ try {
 
     for (const look of ['Grass', 'Sand']) {
       await page.getByRole('button', { name: 'Settings' }).click();
+      await page.getByRole('tab', { name: 'Arena' }).click();
       const card = page.getByRole('radio', { name: look });
       await card.click();
       assert.equal(await card.getAttribute('aria-checked'), 'true');

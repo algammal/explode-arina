@@ -1,5 +1,6 @@
 // Pictures of the board, drawn by `npm run art`. Metro needs every require written out.
 import { PickupType } from '../types';
+import { HATS } from './characterSprites';
 import { LookId } from '../engine/Settings';
 
 export const WALL: number = require('../../../assets/art/wall.webp');
@@ -54,6 +55,6 @@ export const FIRE: number[] = [
 ];
 
 export const ALL_ART: number[] = [
-  WALL, CRATE, SHADOW, ...Object.values(BOMBS), ...Object.values(PICKUPS), ...FIRE,
+  WALL, CRATE, SHADOW, ...Object.values(HATS), ...Object.values(BOMBS), ...Object.values(PICKUPS), ...FIRE,
   ...Object.values(LOOKS).flatMap(l => [l.floor, l.preview]),
 ];

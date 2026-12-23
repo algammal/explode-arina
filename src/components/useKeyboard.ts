@@ -50,6 +50,7 @@ export function useKeyboard(options: Options) {
     const onDown = (e: any) => {
       // Browser shortcuts stay as they are. A Mac also swallows key releases during them.
       if (e.ctrlKey || e.metaKey || e.altKey) return letGo();
+      if (e.target?.tagName === 'INPUT' && e.code !== 'Escape') return; // typing a name
       const { playing, blockSpace, onPauseKey, onEnter } = latest.current;
       const use = () => { e.preventDefault(); e.stopPropagation(); };
 

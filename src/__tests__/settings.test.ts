@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../game/engine/Settings';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from '../game/engine/Settings';
+import { gameState, resetGameState } from '../game/engine/GameState';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const kept: Record<string, string> = {};
@@ -14,10 +15,23 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 it('keeps the chosen look, and falls back when the save is missing or damaged', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
-  await saveSettings({ look: 'grass' });
-  expect(await loadSettings()).toEqual({ look: 'grass' });
-  for (const bad of ['{"look":"lava"}', '{"look":', '7']) {
+  const mine: Settings = { look: 'grass', name: 'Mans', dress: { character: 'witch', outfit: 'ruby', hat: 'crown', border: 'gold' } };
+  await saveSettings(mine);
+  expect(await loadSettings()).toEqual(mine);
+  // The save of the version before characters keeps its look.
+  await AsyncStorage.setItem('explode-arena:settings', '{"look":"grass"}');
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, look: 'grass' });
+  for (const bad of ['{"look":"lava"}', '{"look":', '7', '{"name":5,"dress":{"character":"toString","hat":3}}']) {
     await AsyncStorage.setItem('explode-arena:settings', bad);
     expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
   }
+});
+
+it('both characters are equally strong for now', () => {
+  resetGameState('shadow-ninja');
+  const { characterId: a, ...ninja } = gameState.player;
+  resetGameState('little-witch');
+  const { characterId: b, ...witch } = gameState.player;
+  expect(witch).toEqual(ninja);
+  expect([a, b]).toEqual(['shadow-ninja', 'little-witch']);
 });

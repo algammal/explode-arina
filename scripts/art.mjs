@@ -83,5 +83,13 @@ for (const [name, [color, icon]] of Object.entries(PICKUPS)) {
   await save(`pickup-${name}`, `<g transform="translate(24 24)"><rect x="-18" y="-19" width="36" height="36" rx="11" fill="${color}" stroke="${LINE}" stroke-width="3"/>
     <path d="M-10-14.500H3" stroke="#fff" stroke-width="2.500" opacity=".6" stroke-linecap="round"/><g transform="translate(0 -.5) scale(1.050)">${icon}</g></g>`);
 }
+// ── Hats: 48 wide, standing on the bottom edge ──
+const HATS = {
+  crown: `<path d="M9 34V13l8 8 7-13 7 13 8-8v21z" fill="#ffc928" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/><path d="M10.500 29h27" stroke="#d98e00" stroke-width="3"/><circle cx="24" cy="21" r="3" fill="#ff3d5e"/><circle cx="15" cy="25" r="2" fill="#3d8bff"/><circle cx="33" cy="25" r="2" fill="#3d8bff"/>`,
+  party: `<path d="M12 35L24 6l12 29z" fill="#ff5c8a" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/><path d="M20 17l8 5M16.500 25l14 7.500" stroke="#ffe14a" stroke-width="3.500"/><circle cx="24" cy="6" r="4.500" fill="#fff" stroke="${LINE}" stroke-width="2"/>`,
+  halo: `<ellipse cx="24" cy="16" rx="15" ry="5" fill="none" stroke="${LINE}" stroke-width="7.500"/><ellipse cx="24" cy="16" rx="15" ry="5" fill="none" stroke="#ffe14a" stroke-width="4"/>`,
+  bow: `<g stroke="${LINE}" stroke-width="3" stroke-linejoin="round" fill="#ff4d6d"><path d="M24 26L8 17v18z"/><path d="M24 26l16-9v18z"/><circle cx="24" cy="26" r="5" fill="#ff8aa0"/></g>`,
+};
+for (const [name, body] of Object.entries(HATS)) await save(`hat-${name}`, body, { h: 38 });
 await save('shadow', `<ellipse cx="24" cy="8" rx="22" ry="7" fill="${LINE}" opacity=".32"/>`, { h: 16 });
 console.log('art drawn');

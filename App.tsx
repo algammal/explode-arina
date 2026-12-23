@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   AppState, BackHandler, Platform, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, useWindowDimensions, View,
@@ -18,7 +18,9 @@ import { pauseClock, resumeClock } from './src/game/engine/clock';
 import { clearActionRequests } from './src/game/engine/Input';
 import { lossReason, winReason } from './src/game/engine/resultText';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from './src/game/engine/Settings';
-import { SettingsPanel } from './src/components/SettingsPanel';
+import { plainDress } from './src/game/assets/characterSprites';
+import { PLAYABLE } from './src/game/config/characters';
+import { SettingsPanel, SettingsTab } from './src/components/SettingsPanel';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
 type AppScreen = 'HOME' | 'GAME';
@@ -40,13 +42,17 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   // Shown after every game. `after` is where the match stands once the player continues.
   const [ended, setEnded] = useState<{ result: GameResult; after: MatchProgress } | null>(null);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null); // null until read
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null); // null = closed
+  const settingsOpen = settingsTab !== null;
   const { width, height } = useWindowDimensions();
   const layout = boardLayout(width, height, TOP_INSET, isComputer);
 
   const [spritesReady, setSpritesReady] = useState(false);
-  const handleSpritesReady = useCallback(() => setSpritesReady(true), []);
+  const { look, name, dress } = settings ?? DEFAULT_SETTINGS;
+  // The enemy is the character the player did not choose, in its own colours.
+  const enemyDress = useMemo(() => plainDress(dress.character === 'ninja' ? 'witch' : 'ninja'), [dress.character]);
+  const dresses = useMemo(() => [dress, enemyDress], [dress, enemyDress]);
 
   useEffect(() => {
     loadStats().then(setStats);
@@ -68,7 +74,7 @@ export default function App() {
   }, []);
 
   const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next); }, []);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeSettings = useCallback(() => setSettingsTab(null), []);
 
   const pause = useCallback(() => {
     // Nothing to pause once the game is decided.
@@ -140,13 +146,13 @@ export default function App() {
         matchWon,
         xpEarned,
         reason: won ? winReason(gameState.endCause) : lossReason(gameState.endCause),
-        score: `You ${playerWins + (won ? 1 : 0)} – ${enemyWins + (won ? 0 : 1)} Enemy`,
+        score: `${name || 'You'} ${playerWins + (won ? 1 : 0)} – ${enemyWins + (won ? 0 : 1)} Enemy`,
         next: matchWon !== null ? 'Back to the home screen'
           : after.leg === 3 ? 'Next: sudden death, one game decides it'
           : `Next: Round ${after.leg} · Game ${after.legScore.playerWins + after.legScore.enemyWins + 1}`,
       },
     });
-  }, [matchProgress]);
+  }, [matchProgress, name]);
 
   const handleContinue = useCallback(() => {
     if (!ended) return;
@@ -169,23 +175,26 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <SpritePreloader onReady={handleSpritesReady} />
+      {settings && <SpritePreloader dresses={dresses} onReady={setSpritesReady} />}
       {screen === 'HOME' ? (
         <>
           <HomeScreen
             stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady}
-            onStart={handleStart} onSettings={() => setSettingsOpen(true)} topInset={TOP_INSET}
+            onStart={handleStart} onSettings={() => setSettingsTab('Arena')} onCharacter={() => setSettingsTab('Character')}
+            dress={dress} name={name} topInset={TOP_INSET}
           />
-          {settingsOpen && <SettingsPanel settings={settings} onChange={changeSettings} onClose={closeSettings} />}
+          {settingsTab && settings && <SettingsPanel settings={settings} firstTab={settingsTab} onChange={changeSettings} onClose={closeSettings} />}
         </>
       ) : (
         <>
           <View style={[styles.gameArea, (layout.sideways || layout.desktop) && { width: layout.width, alignSelf: 'center' }]}>
             <GameCanvas
               key={roundKey}
-              characterId="shadow-ninja"
+              characterId={PLAYABLE[dress.character]}
               arenaId="ancient-temple"
-              look={settings.look}
+              look={look}
+              playerDress={dress}
+              enemyDress={enemyDress}
               matchProgress={matchProgress}
               layout={layout}
               onPause={pause}

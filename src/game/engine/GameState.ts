@@ -51,7 +51,7 @@ function buildArena(arenaId: string): CellType[][] {
 }
 
 function buildPlayer(characterId: string): Player {
-  const char = CHARACTERS.find(c => c.id === characterId) ?? CHARACTERS[0];
+  const char = CHARACTERS.find(c => c.id === characterId) ?? CHARACTERS.find(c => c.id === DEFAULT_CHARACTER_ID)!;
   return {
     id: 'player-1',
     position: { x: 1, y: 1 },

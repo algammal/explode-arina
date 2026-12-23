@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions,
 } from 'react-native';
 import { CHARACTERS, CharacterData } from '../game/config/characters';
+import { plainDress } from '../game/assets/characterSprites';
 import { CharacterSprite } from '../components/CharacterSprite';
 
 const { width } = Dimensions.get('window');
@@ -61,7 +62,7 @@ export const CharacterSelectScreen: React.FC<Props> = ({
 
               {/* Character preview */}
               <View style={[styles.preview, { backgroundColor: `${char.color}18` }]}>
-                <CharacterSprite character={char} state="idle" size={60} />
+                {char.spriteKey ? <CharacterSprite dress={plainDress(char.spriteKey)} size={60} /> : <Text style={{ fontSize: 60 * 0.6 }}>{char.emoji}</Text>}
               </View>
 
               <Text style={[styles.charName, { color: char.color }]}>{char.name}</Text>

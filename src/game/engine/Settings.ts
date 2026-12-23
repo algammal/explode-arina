@@ -1,19 +1,40 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BORDER_IDS, CHARACTER_KEYS, Dress, HAT_IDS, OUTFIT_IDS, plainDress } from '../assets/characterSprites';
 
 // The player's choices in the settings panel, kept between app launches.
 const STORAGE_KEY = 'explode-arena:settings';
 
 export const LOOK_IDS = ['sand', 'grass'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
-export interface Settings { look: LookId }
-export const DEFAULT_SETTINGS: Settings = { look: 'sand' };
+export const MAX_NAME = 12;
+
+export interface Settings {
+  look: LookId;
+  /** Empty until the player types one. */
+  name: string;
+  dress: Dress;
+}
+export const DEFAULT_SETTINGS: Settings = { look: 'sand', name: '', dress: plainDress('ninja') };
+
+const oneOf = <T extends string>(ids: readonly T[], value: unknown, otherwise: T): T =>
+  ids.includes(value as T) ? (value as T) : otherwise;
 
 export async function loadSettings(): Promise<Settings> {
   try {
     const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? 'null');
-    return { look: LOOK_IDS.includes(saved?.look) ? saved.look : DEFAULT_SETTINGS.look };
+    const { look, dress } = DEFAULT_SETTINGS;
+    return {
+      look: oneOf(LOOK_IDS, saved?.look, look),
+      name: typeof saved?.name === 'string' ? saved.name.slice(0, MAX_NAME) : '',
+      dress: {
+        character: oneOf(CHARACTER_KEYS, saved?.dress?.character, dress.character),
+        outfit: oneOf(OUTFIT_IDS, saved?.dress?.outfit, dress.outfit),
+        hat: oneOf(HAT_IDS, saved?.dress?.hat, dress.hat),
+        border: oneOf(BORDER_IDS, saved?.dress?.border, dress.border),
+      },
+    };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return DEFAULT_SETTINGS;
   }
 }
 

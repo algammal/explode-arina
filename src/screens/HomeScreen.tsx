@@ -4,6 +4,8 @@ import { LifetimeStats } from '../game/engine/Stats';
 import { ProgressionState } from '../game/types';
 import { LevelBar } from '../components/LevelBar';
 import { isComputer } from '../components/isComputer';
+import { CharacterSprite } from '../components/CharacterSprite';
+import { Dress } from '../game/assets/characterSprites';
 import { LegScore } from '../game/engine/MatchProgress';
 
 export interface LastMatchResult {
@@ -20,10 +22,13 @@ interface Props {
   ready: boolean;
   onStart: () => void;
   onSettings: () => void;
+  onCharacter: () => void;
+  dress: Dress;
+  name: string;
   topInset: number;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, topInset }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, onCharacter, dress, name, topInset }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -37,6 +42,15 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         style={({ pressed }) => [styles.settingsBtn, { top: topInset + 8 }, pressed && { opacity: 0.6 }]}
       >
         <Text allowFontScaling={false} style={styles.settingsIcon}>⚙️</Text>
+      </Pressable>
+      <Pressable
+        onPress={onCharacter}
+        accessibilityRole="button"
+        accessibilityLabel="My character"
+        style={({ pressed }) => [styles.avatarBtn, { top: topInset + 8 }, pressed && { opacity: 0.6 }]}
+      >
+        <View style={styles.avatar}>{ready && <CharacterSprite dress={dress} size={76} />}</View>
+        {name !== '' && <Text allowFontScaling={false} numberOfLines={1} style={styles.playerName}>{name}</Text>}
       </Pressable>
       <Text style={styles.logoEmoji}>💥</Text>
       <Text style={styles.title}>EXPLODE ARENA</Text>
@@ -103,6 +117,12 @@ const styles = StyleSheet.create({
     position: 'absolute', right: 16, width: 48, height: 48, borderRadius: 24, zIndex: 1,
     alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)',
   },
+  avatarBtn: { position: 'absolute', left: 16, zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: {
+    width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', paddingTop: 1,
+    backgroundColor: '#ead29a', borderWidth: 2, borderColor: '#ff9933',
+  },
+  playerName: { color: '#fff', fontSize: 17, fontWeight: '800' },
   settingsIcon: { fontSize: 24 },
   logoEmoji: { fontSize: 56, marginBottom: 4 },
   title: {

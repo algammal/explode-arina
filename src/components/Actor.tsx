@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { SHADOW } from '../game/assets/boardArt';
-import { CharacterData } from '../game/config/characters';
+import { Dress } from '../game/assets/characterSprites';
 import { Enemy, Player } from '../game/types';
 import { CharacterSprite } from './CharacterSprite';
 import { actorPose, DEATH_MS } from './motion';
@@ -15,14 +15,14 @@ const FEET_IN_TILE = 0.9;
 
 interface Props {
   actor: Player | Enemy;
-  character: CharacterData;
+  dress: Dress;
   cellSize: number;
   now: number;
   won?: boolean;
 }
 
 /** A character on the board. It notices what happened by comparing with the last frame. */
-export const Actor: React.FC<Props> = ({ actor, character, cellSize, now, won = false }) => {
+export const Actor: React.FC<Props> = ({ actor, dress, cellSize, now, won = false }) => {
   const lives = 'lives' in actor ? actor.lives : 1;
   const last = useRef({ health: actor.health, lives, bombs: actor.activeBombs });
   const at = useRef({ hit: null as number | null, bomb: null as number | null, died: null as number | null, won: null as number | null });
@@ -67,7 +67,7 @@ export const Actor: React.FC<Props> = ({ actor, character, cellSize, now, won = 
           ],
         }}
       >
-        <CharacterSprite character={character} state={walking && !actor.isDead ? 'walk' : 'idle'} facing={actor.facingDirection} size={size} red={pose.red * 0.75} />
+        <CharacterSprite dress={dress} walking={walking && !actor.isDead} facing={actor.facingDirection} size={size} red={pose.red * 0.75} />
       </View>
       {dead > 0.45 && (
         <Text

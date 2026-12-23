@@ -1,52 +1,198 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { LOOKS } from '../game/assets/boardArt';
-import { LOOK_IDS, Settings } from '../game/engine/Settings';
-import { BigButton, Dim, overlayStyles } from './Overlays';
+import { BORDER_IDS, CHARACTER_KEYS, Dress, HAT_IDS, HATS, OUTFIT_IDS } from '../game/assets/characterSprites';
+import { CHARACTERS, PLAYABLE } from '../game/config/characters';
+import { LOOK_IDS, MAX_NAME, Settings } from '../game/engine/Settings';
+import { CharacterSprite } from './CharacterSprite';
+import { BigButton, overlayStyles } from './Overlays';
+
+export type SettingsTab = 'Character' | 'Arena';
+const TABS: SettingsTab[] = ['Character', 'Arena'];
 
 interface Props {
   settings: Settings;
+  firstTab: SettingsTab;
   onChange: (settings: Settings) => void;
   onClose: () => void;
 }
 
-export const SettingsPanel: React.FC<Props> = ({ settings, onChange, onClose }) => {
-  const low = useWindowDimensions().height < 480; // a phone held sideways
+const OUTFIT_COLORS: Record<Dress['character'], Record<Dress['outfit'], string>> = {
+  ninja: { classic: '#2fdc86', ruby: '#e0263c', ocean: '#2d8cff', gold: '#f5bd1f' },
+  witch: { classic: '#5b3a8c', ruby: '#d01030', ocean: '#1f6fd0', gold: '#d99a16' },
+};
+const BORDER_COLORS = { none: 'transparent', white: '#ffffff', gold: '#ffc828', red: '#ff3c3c', blue: '#46a0ff' };
+const OUTFIT_NAMES = { classic: 'Classic', ruby: 'Ruby', ocean: 'Ocean', gold: 'Gold' };
+const HAT_NAMES = { none: 'No hat', crown: 'Crown', party: 'Party hat', halo: 'Halo', bow: 'Bow' };
+const BORDER_NAMES = { none: 'No border', white: 'White border', gold: 'Gold border', red: 'Red border', blue: 'Blue border' };
+
+export const profileOf = (dress: Dress) => CHARACTERS.find(c => c.id === PLAYABLE[dress.character])!;
+
+export const SettingsPanel: React.FC<Props> = ({ settings, firstTab, onChange, onClose }) => {
+  const { width, height } = useWindowDimensions();
+  const [tab, setTab] = useState<SettingsTab>(firstTab);
+  const wide = width >= 600; // preview beside the choices
   return (
-  <Dim>
-    <Text style={overlayStyles.title}>SETTINGS</Text>
-    <Text style={overlayStyles.reason}>Arena look</Text>
-    <View style={styles.row}>
-      {LOOK_IDS.map(id => {
-        const chosen = settings.look === id;
-        return (
-          <Pressable
-            key={id}
-            accessibilityRole="radio"
-            accessibilityLabel={LOOKS[id].name}
-            aria-checked={chosen}
-            onPress={() => onChange({ ...settings, look: id })}
-            style={[styles.card, chosen && styles.chosen]}
-          >
-            <Image source={LOOKS[id].preview} style={[styles.preview, low && styles.lowPreview]} />
-            <Text style={styles.name}>{chosen ? '✓ ' : ''}{LOOKS[id].name}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={[overlayStyles.dim, styles.dim]}>
+      <View style={[overlayStyles.card, styles.panel, { maxWidth: wide ? 620 : 400, maxHeight: height - 20 }]}>
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {TABS.map(t => (
+            <Pressable
+              key={t}
+              accessibilityRole="tab"
+              aria-selected={t === tab}
+              onPress={() => setTab(t)}
+              style={[styles.tab, t === tab && styles.tabOpen]}
+            >
+              <Text allowFontScaling={false} style={[styles.tabText, t === tab && styles.tabTextOpen]}>{t}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={[styles.body, wide && tab === 'Character' && styles.sideBySide]}>
+          {/* Stays in sight while the choices scroll */}
+          {tab === 'Character' && <Profile settings={settings} onChange={onChange} wide={wide} low={height < 480} />}
+          <ScrollView style={[styles.scroll, wide && tab === 'Character' && styles.scrollBeside]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {tab === 'Character' ? <CharacterTab settings={settings} onChange={onChange} /> : <ArenaTab settings={settings} onChange={onChange} />}
+          </ScrollView>
+        </View>
+        <BigButton label="DONE" onPress={onClose} />
+      </View>
     </View>
-    <BigButton label="DONE" onPress={onClose} />
-  </Dim>
   );
 };
 
+type TabProps = Pick<Props, 'settings' | 'onChange'>;
+
+const Profile: React.FC<TabProps & { wide: boolean; low: boolean }> = ({ settings, onChange, wide, low }) => {
+  const profile = profileOf(settings.dress);
+  const size = wide && !low ? 150 : 108;
+  return (
+    <View style={wide ? styles.profileBeside : styles.profile}>
+      <View style={[styles.stage, { width: size, height: size * 0.88 }]}><CharacterSprite dress={settings.dress} walking size={size} /></View>
+      <View style={[styles.about, !wide && { flex: 1 }]}>
+        <TextInput
+          value={settings.name}
+          onChangeText={name => onChange({ ...settings, name: name.slice(0, MAX_NAME) })}
+          placeholder="Your name"
+          placeholderTextColor="rgba(255,255,255,0.45)"
+          accessibilityLabel="Your name"
+          maxLength={MAX_NAME}
+          autoCorrect={false}
+          style={styles.input}
+        />
+        <Text style={styles.profileName}>{profile.name}</Text>
+        {!low && <Text style={styles.aboutText}>{profile.description}</Text>}
+      </View>
+    </View>
+  );
+};
+
+const CharacterTab: React.FC<TabProps> = ({ settings, onChange }) => {
+  const { dress } = settings;
+  const change = (part: Partial<Dress>) => onChange({ ...settings, dress: { ...dress, ...part } });
+  return (
+    <>
+      <Row title="Character">
+        {CHARACTER_KEYS.map(id => (
+          <Choice key={id} label={profileOf({ ...dress, character: id }).name} chosen={dress.character === id} onPress={() => change({ character: id })} wide>
+            <Text allowFontScaling={false} style={styles.face}>{profileOf({ ...dress, character: id }).emoji}</Text>
+          </Choice>
+        ))}
+      </Row>
+      <Row title="Outfit">
+        {OUTFIT_IDS.map(id => (
+          <Choice key={id} label={OUTFIT_NAMES[id]} chosen={dress.outfit === id} onPress={() => change({ outfit: id })}>
+            <View style={[styles.swatch, { backgroundColor: OUTFIT_COLORS[dress.character][id] }]} />
+          </Choice>
+        ))}
+      </Row>
+      <Row title="Hat">
+        {HAT_IDS.map(id => (
+          <Choice key={id} label={HAT_NAMES[id]} chosen={dress.hat === id} onPress={() => change({ hat: id })}>
+            {id === 'none' ? <None /> : <Image source={HATS[id]} style={{ width: 34, height: 27 }} />}
+          </Choice>
+        ))}
+      </Row>
+      <Row title="Border">
+        {BORDER_IDS.map(id => (
+          <Choice key={id} label={BORDER_NAMES[id]} chosen={dress.border === id} onPress={() => change({ border: id })}>
+            {id === 'none' ? <None /> : <View style={[styles.swatch, { borderWidth: 5, borderColor: BORDER_COLORS[id] }]} />}
+          </Choice>
+        ))}
+      </Row>
+    </>
+  );
+};
+
+const ArenaTab: React.FC<TabProps> = ({ settings, onChange }) => (
+  <Row title="Arena look">
+    {LOOK_IDS.map(id => (
+      <Choice key={id} label={LOOKS[id].name} chosen={settings.look === id} onPress={() => onChange({ ...settings, look: id })} wide>
+        <Image source={LOOKS[id].preview} style={styles.preview} />
+        <Text style={styles.name}>{LOOKS[id].name}</Text>
+      </Choice>
+    ))}
+  </Row>
+);
+
+const Row: React.FC<React.PropsWithChildren<{ title: string }>> = ({ title, children }) => (
+  <View style={styles.group}>
+    <Text style={styles.groupTitle}>{title}</Text>
+    <View style={styles.row}>{children}</View>
+  </View>
+);
+
+const Choice: React.FC<React.PropsWithChildren<{ label: string; chosen: boolean; onPress: () => void; wide?: boolean }>> = ({
+  label, chosen, onPress, wide, children,
+}) => (
+  <Pressable
+    accessibilityRole="radio"
+    accessibilityLabel={label}
+    aria-checked={chosen}
+    onPress={onPress}
+    style={[styles.choice, wide && styles.wideChoice, chosen && styles.chosen]}
+  >
+    {children}
+  </Pressable>
+);
+
+const None: React.FC = () => <Text allowFontScaling={false} style={styles.none}>✕</Text>;
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 12, width: '100%' },
-  card: {
-    flex: 1, alignItems: 'center', gap: 8, padding: 8, borderRadius: 14, borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(255,255,255,0.05)',
+  dim: { padding: 10 },
+  panel: { padding: 14, gap: 10 },
+  tabs: { flexDirection: 'row', width: '100%', gap: 8 },
+  tab: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  tabOpen: { backgroundColor: '#ff9933' },
+  tabText: { color: 'rgba(255,255,255,0.8)', fontSize: 16, fontWeight: '800' },
+  tabTextOpen: { color: '#1d1a33' },
+  body: { width: '100%', gap: 10, flexShrink: 1 },
+  sideBySide: { flexDirection: 'row', gap: 16, alignItems: 'center' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  scrollBeside: { flexGrow: 1, flexBasis: 0, maxHeight: '100%' },
+  content: { gap: 8, paddingVertical: 2 },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  profileBeside: { width: 190, alignItems: 'center', gap: 6 },
+  stage: { borderRadius: 16, backgroundColor: '#ead29a', overflow: 'hidden', alignItems: 'center' },
+  about: { alignItems: 'center', gap: 4, minWidth: 0 },
+  input: {
+    width: '100%', maxWidth: 190, minHeight: 40, borderRadius: 10, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.3)',
+    color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center', paddingHorizontal: 8, paddingVertical: 4,
   },
-  chosen: { borderColor: '#ff9933', backgroundColor: 'rgba(255,153,51,0.16)' },
-  preview: { width: 105, height: 70, borderRadius: 8 },
-  lowPreview: { width: 84, height: 56 },
+  profileName: { color: '#ff9933', fontSize: 17, fontWeight: '900' },
+  aboutText: { color: 'rgba(255,255,255,0.75)', fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  group: { gap: 4 },
+  groupTitle: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: 8 },
+  choice: {
+    flex: 1, maxWidth: 64, minHeight: 46, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 4,
+    borderRadius: 12, borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  wideChoice: { maxWidth: 200 },
+  chosen: { borderColor: '#ff9933', backgroundColor: 'rgba(255,153,51,0.2)' },
+  swatch: { width: 26, height: 26, borderRadius: 13 },
+  face: { fontSize: 26 },
+  none: { color: 'rgba(255,255,255,0.7)', fontSize: 18, fontWeight: '900' },
+  preview: { width: 105, height: 70, borderRadius: 8, marginTop: 4 },
   name: { color: '#fff', fontSize: 17, fontWeight: '800' },
 });
