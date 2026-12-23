@@ -91,6 +91,7 @@ try {
 
   page = await play('reduce');
   await page.keyboard.press('Space');
+  await page.waitForFunction(() => game.bombs.length === 1);
   await page.evaluate(() => { game.bombs[0].timer = 60; });
   const calm = await watchBlast(page);
   assert.deepEqual([calm.far, calm.flash], [0, false], 'no shake or flash when the player asked for less movement');
