@@ -14,8 +14,8 @@ function exposeGame() {
     return assign.call(this, target, ...from);
   };
 }
-async function match(width, height, init) {
-  const context = await browser.newContext({ viewport: { width, height } });
+async function match(width, height, init, computer = false) {
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: !computer, hasTouch: !computer });
   await context.addInitScript(exposeGame);
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
@@ -41,7 +41,7 @@ async function checkLayout(page, name) {
     return {
       board: box(all.filter(e => getComputedStyle(e).overflow === 'hidden' && Math.abs(e.offsetWidth / e.offsetHeight - 11 / 13) < 0.02 && e.offsetHeight > 150)[0]),
       bomb: box(label('BOMB').firstChild), boom: box(label('BOOM').firstChild), pause: box(label('Pause')),
-      stick: box(all.filter(e => e.offsetWidth === 120 && e.offsetHeight === 120)[0]),
+      stick: box(document.querySelector('[data-testid="joystick"]')),
     };
   });
   const names = Object.keys(boxes);
@@ -54,12 +54,13 @@ async function checkLayout(page, name) {
 }
 
 try {
-  for (const [name, w, h] of [
+  for (const [name, w, h, computer] of [
     ['iPhone SE Safari', 375, 553], ['small Android', 360, 560], ['iPhone Safari', 393, 659], ['tall phone', 390, 844],
     ['sideways small', 667, 331], ['sideways', 750, 331], ['sideways Android', 844, 390], ['sideways large', 932, 430],
-    ['tablet', 800, 1200], ['tablet sideways', 1280, 720], ['laptop', 1366, 650], ['large screen', 1920, 950],
+    ['tablet', 800, 1200], ['tablet sideways', 1280, 720], ['laptop', 1366, 650, true], ['large screen', 1920, 950, true],
+    ['small laptop', 1024, 640, true], ['narrow window', 700, 900, true], ['tiny window', 480, 600, true], ['low window', 844, 390, true],
   ]) {
-    const page = await match(w, h);
+    const page = await match(w, h, undefined, computer);
     const before = await page.getByRole('button', { name: 'BOMB' }).boundingBox();
     await page.evaluate(() => { Object.assign(game.player, { hasBombControl: true, lives: 5, maxHealth: 5, health: 5, speed: 10, maxBombs: 5 }); });
     await page.getByRole('button', { name: 'BOOM' }).waitFor();
@@ -73,7 +74,7 @@ try {
     await page.waitForFunction(() => !game.bombs.some(b => b.controlled));
     await page.context().close();
   }
-  console.log('ok: everything fits and works on 12 screen shapes');
+  console.log('ok: everything fits and works on 16 screen shapes');
 
   // Turning the phone keeps the same game going.
   let page = await match(390, 664);

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressionState } from '../game/types';
 import { LevelBar } from './LevelBar';
 
@@ -20,15 +20,21 @@ const Dim: React.FC<React.PropsWithChildren> = ({ children }) => (
   </View>
 );
 
-const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean }> = ({ label, onPress, quiet }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    style={({ pressed }) => [styles.button, quiet && styles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
-  >
-    <Text style={[styles.buttonText, quiet && styles.quietText]}>{label}</Text>
-  </Pressable>
-);
+const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean }> = ({ label, onPress, quiet }) => {
+  const ref = useRef<any>(null);
+  // Browser: Enter presses the main button straight away.
+  useEffect(() => { if (Platform.OS === 'web' && !quiet) ref.current?.focus(); }, [quiet]);
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.button, quiet && styles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
+    >
+      <Text style={[styles.buttonText, quiet && styles.quietText]}>{label}</Text>
+    </Pressable>
+  );
+};
 
 export const PauseOverlay: React.FC<{ onResume: () => void; onExit: () => void }> = ({ onResume, onExit }) => (
   <Dim>

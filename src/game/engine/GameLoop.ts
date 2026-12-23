@@ -1,5 +1,5 @@
 import { gameState } from './GameState';
-import { inputState, clearActionRequests } from './Input';
+import { inputState, clearActionRequests, nextDirection } from './Input';
 import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
 import { CellType, Bomb, Direction, Enemy, Pickup, PickupType } from '../types';
 import { tickAI } from './AISystem';
@@ -195,7 +195,10 @@ export function update(dtMs: number) {
       player.position.x = player.targetPosition.x;
       player.position.y = player.targetPosition.y;
 
-      const dir = inputState.currentDirection;
+      const dir = nextDirection(d => {
+        const { dx, dy } = dirToOffset(d);
+        return canMoveTo(player.position.x + dx, player.position.y + dy);
+      });
       if (dir) {
         const { dx, dy } = dirToOffset(dir);
         const nx = player.position.x + dx;

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { LifetimeStats } from '../game/engine/Stats';
 import { ProgressionState } from '../game/types';
 import { LevelBar } from '../components/LevelBar';
+import { isComputer } from '../components/isComputer';
 import { LegScore } from '../game/engine/MatchProgress';
 
 export interface LastMatchResult {
@@ -60,6 +61,11 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
       </Pressable>
 
       <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>
+      {isComputer && (
+        <Text style={styles.keysText}>
+          Move: arrows or WASD   ·   Bomb: Space   ·   Remote: Shift   ·   Pause: Esc{'\n'}Enter begins the match
+        </Text>
+      )}
     </View>
   );
 };
@@ -142,6 +148,7 @@ const styles = StyleSheet.create({
   },
   startBtnPressed: { transform: [{ scale: 0.95 }] },
   startBtnText: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 3 },
+  keysText: { color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center', lineHeight: 24, marginTop: 16 },
   rulesText: {
     color: 'rgba(255,255,255,0.35)',
     fontSize: 11,

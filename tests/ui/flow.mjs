@@ -9,7 +9,7 @@ const text = page => page.evaluate(() => document.body.innerText);
 
 try {
   for (const [name, width, height] of [['phone', 390, 664], ['laptop', 1366, 650]]) {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: name === 'phone', hasTouch: name === 'phone' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => m.type() === 'error' && errors.push(m.text()));

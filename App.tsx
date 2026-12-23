@@ -8,6 +8,8 @@ import { SpritePreloader } from './src/components/SpritePreloader';
 import { boardLayout } from './src/components/boardLayout';
 import { GameResult, PauseOverlay, ResultOverlay } from './src/components/Overlays';
 import { Controls } from './src/components/Controls';
+import { isComputer } from './src/components/isComputer';
+import { useKeyboard } from './src/components/useKeyboard';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
 import { loadProgress, saveProgress } from './src/game/engine/Progress';
@@ -37,7 +39,7 @@ export default function App() {
   // Shown after every game. `after` is where the match stands once the player continues.
   const [ended, setEnded] = useState<{ result: GameResult; after: MatchProgress } | null>(null);
   const { width, height } = useWindowDimensions();
-  const layout = boardLayout(width, height, TOP_INSET);
+  const layout = boardLayout(width, height, TOP_INSET, isComputer);
 
   const [spritesReady, setSpritesReady] = useState(false);
   const handleSpritesReady = useCallback(() => setSpritesReady(true), []);
@@ -143,6 +145,13 @@ export default function App() {
     }
   }, [ended]);
 
+  useKeyboard({
+    playing: screen === 'GAME' && !paused && !ended,
+    blockSpace: screen === 'GAME',
+    onPauseKey: screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
+    onEnter: screen === 'HOME' && spritesReady ? handleStart : undefined,
+  });
+
   return (
     <SafeAreaView style={styles.container}>
       <SpritePreloader onReady={handleSpritesReady} />
@@ -150,7 +159,7 @@ export default function App() {
         <HomeScreen stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady} onStart={handleStart} />
       ) : (
         <>
-          <View style={[styles.gameArea, layout.sideways && { width: layout.width, alignSelf: 'center' }]}>
+          <View style={[styles.gameArea, (layout.sideways || layout.desktop) && { width: layout.width, alignSelf: 'center' }]}>
             <GameCanvas
               key={roundKey}
               characterId="shadow-ninja"
@@ -162,8 +171,11 @@ export default function App() {
               onHasBombControlChange={setHasBombControl}
             />
           </View>
-          <View pointerEvents="box-none" style={layout.sideways ? styles.controlsBeside : styles.controlsArea}>
-            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} />
+          <View pointerEvents="box-none" style={
+            layout.desktop ? [styles.controlsRight, { left: (width + layout.width) / 2 }]
+              : layout.sideways ? styles.controlsBeside : styles.controlsArea
+          }>
+            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} />
           </View>
           {paused && <PauseOverlay onResume={resume} onExit={exitMatch} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
@@ -185,6 +197,7 @@ const styles = StyleSheet.create({
     marginTop: TOP_INSET,
   },
   controlsBeside: { position: 'absolute', left: 0, right: 0, bottom: 8 },
+  controlsRight: { position: 'absolute', right: 0, top: TOP_INSET, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   controlsArea: {
     flex: 1,
     justifyContent: 'center',

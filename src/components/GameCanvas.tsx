@@ -48,7 +48,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
   // Build the new game before the first draw, so the previous one never flashes up.
   useState(() => resetGameState(characterId, arenaId));
 
-  const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth, sideways } = layout;
+  const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
+  const hudBeside = layout.sideways || layout.desktop;
   const entitySize = cellSize * SPRITE_SCALE;
   const entityOffset = (cellSize - entitySize) / 2;
 
@@ -150,14 +151,14 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
 
   return (
     <View style={styles.wrapper}>
-      <View style={sideways && { position: 'absolute', top: 0, left: -hudWidth - 8 }}>
+      <View style={hudBeside && { position: 'absolute', top: 0, left: -hudWidth - 8 }}>
       <HUD
         player={gameState.player}
         progression={gameState.progression}
         matchProgress={matchProgress}
         themeColor={arenaTheme.ambientGlow}
         width={hudWidth}
-        sideways={sideways}
+        sideways={hudBeside}
         onPause={onPause}
       />
       </View>
