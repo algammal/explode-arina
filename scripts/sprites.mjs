@@ -10,6 +10,27 @@ const OUT = 'assets/sprites';
 const CHARACTERS = ['ninja', 'witch'];
 const ANIMATIONS = ['idle-up', 'idle-down', 'idle-right', 'walk-up', 'walk-down', 'walk-right'];
 
+// Some poses were drawn bigger or smaller than the others, so the character changed size when
+// turning. Every pose of these characters gets the same height and stands on the same line.
+const SAME_SIZE = { witch: { height: 130, feet: 159 } };
+
+/** Average drawn height and lowest row of the frames, in small-frame pixels. */
+async function measure(frames) {
+  const rows = await Promise.all(frames.map(async frame => {
+    const { data, info } = await sharp(frame).resize(FRAME, FRAME).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let top = FRAME, bottom = 0;
+    for (let i = 3; i < data.length; i += info.channels) {
+      if (data[i] <= 40) continue;
+      const y = Math.floor(i / info.channels / info.width);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { height: bottom - top + 1, feet: bottom };
+  }));
+  const average = key => rows.reduce((sum, r) => sum + r[key], 0) / rows.length;
+  return { height: average('height'), feet: average('feet') };
+}
+
 for (const character of CHARACTERS) {
   await mkdir(`${OUT}/${character}`, { recursive: true });
   for (const animation of ANIMATIONS) {
@@ -20,14 +41,30 @@ for (const character of CHARACTERS) {
     const columns = Math.ceil(Math.sqrt(entries.length));
     const size = { w: columns * FRAME, h: Math.ceil(entries.length / columns) * FRAME };
 
+    const originals = await Promise.all(entries.map(([, f]) =>
+      sharp(sheet).extract({ left: f.x, top: f.y, width: f.w, height: f.h }).png().toBuffer()));
+    const want = SAME_SIZE[character];
+    const drawn = want && await measure(originals);
+    const scale = want ? want.height / drawn.height : 1;
+    const scaled = Math.round(FRAME * scale);
+    const cut = {
+      left: FRAME + Math.round((scaled - FRAME) / 2),
+      top: FRAME + (want ? Math.round(drawn.feet * scale - want.feet) : 0),
+      width: FRAME, height: FRAME,
+    };
+
     // Frame by frame, so neighbouring frames cannot bleed into each other.
     const frames = {};
     const layers = await Promise.all(entries.map(async ([key, f], i) => {
       const x = (i % columns) * FRAME;
       const y = Math.floor(i / columns) * FRAME;
       frames[key] = { x, y, w: FRAME, h: FRAME, duration: f.duration };
-      const input = await sharp(sheet).extract({ left: f.x, top: f.y, width: f.w, height: f.h })
-        .resize(FRAME, FRAME, { fit: 'fill' }).png().toBuffer();
+      let input = await sharp(originals[i]).resize(scaled, scaled, { fit: 'fill' }).png().toBuffer();
+      if (want) {
+        const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+        input = await sharp(input).extend({ top: FRAME, bottom: FRAME, left: FRAME, right: FRAME, background: clear }).png().toBuffer();
+        input = await sharp(input).extract(cut).png().toBuffer();
+      }
       return { input, left: x, top: y };
     }));
     await sharp({ create: { width: size.w, height: size.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
