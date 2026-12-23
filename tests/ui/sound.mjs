@@ -64,7 +64,7 @@ try {
     if (computer) {
       await page.keyboard.press('m');
       await heard('click');
-      await page.evaluate(() => { game.player.invulnerableUntil = Infinity; game.enemies[0].health = 1; game.explosions.push({ id: 'w', duration: 500, owner: 'player', position: { x: 9, y: 11 } }); });
+      await page.evaluate(() => { game.player.invulnerableUntil = Infinity; game.enemies[0].health = 1; game.explosions.push({ id: 'w', duration: 500, owner: 'player', position: { x: Math.round(game.enemies[0].position.x), y: Math.round(game.enemies[0].position.y) } }); });
       await heard('boom', 'strike', 'win');
     } else {
       await page.reload();

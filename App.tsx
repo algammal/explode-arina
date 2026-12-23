@@ -9,6 +9,7 @@ import { boardLayout } from './src/components/boardLayout';
 import { GameResult, PauseOverlay, ResultOverlay } from './src/components/Overlays';
 import { Controls } from './src/components/Controls';
 import { isComputer } from './src/components/isComputer';
+import { useGamepad } from './src/components/useGamepad';
 import { useKeyboard } from './src/components/useKeyboard';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
@@ -187,6 +188,13 @@ export default function App() {
     onEnter: screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined,
   });
 
+  const startFromHome = screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined;
+  useGamepad({
+    playing: screen === 'GAME' && !paused && !ended,
+    onConfirm: startFromHome,
+    onStart: screen === 'HOME' ? startFromHome : ended ? handleContinue : paused ? resume : pause,
+  });
+
   return (
     <SafeAreaView style={styles.container}>
       {settings && <SpritePreloader dresses={dresses} onReady={setSpritesReady} />}
@@ -222,7 +230,7 @@ export default function App() {
             layout.desktop ? [styles.controlsRight, { left: (width + layout.width) / 2 }]
               : layout.sideways ? styles.controlsBeside : styles.controlsArea
           }>
-            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} />
+            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} />
           </View>
           {paused && <PauseOverlay onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}

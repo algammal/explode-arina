@@ -4,8 +4,8 @@ export interface Steering { dir: Direction | null; fallback: Direction | null }
 export const CENTERED: Steering = { dir: null, fallback: null };
 
 // It takes a clear push to start and a clear return to stop, so a resting thumb never flickers.
-const START_AT = 12;
-const STOP_AT = 8;
+const START_AT = 8;
+const STOP_AT = 6;
 // The other axis must win by this much to take over, so a thumb near a diagonal stays on course.
 const SWITCH_AT = 1.2;
 // Between roughly 30° and 60° the second axis is used when the first one is blocked.

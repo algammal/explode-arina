@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Animated, useWindowDimensions } from 'react-native';
 import { setInputDirection, requestBombPlacement, requestDetonate } from '../game/engine/Input';
 import { Direction } from '../game/types';
+import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
 import { isComputer } from './isComputer';
 import { CENTERED, steer, Steering } from './joystick';
 import { RemoteIcon } from './RemoteIcon';
@@ -14,22 +15,37 @@ interface Props {
   sideways?: boolean;
   /** Joystick and buttons sit together right of the board. */
   desktop?: boolean;
+  topInset?: number;
 }
+
+/** How far the knob follows the thumb on a phone; it may slide over the rim. */
+const REACH = 44;
 
 export const Controls: React.FC<Props> = ({
   hasBombControl = false,
   themeColor = '#00d4ff',
   sideways = false,
   desktop = false,
+  topInset = 0,
 }) => {
+  const { width, height } = useWindowDimensions();
   // Narrow phones: use the edges, so the remote button fits between joystick and bomb.
-  const narrow = useWindowDimensions().width < 480;
+  const narrow = width < 480;
   // A computer has the room for bigger controls, except in a very low window.
   const big = isComputer && !sideways;
   const stick = desktop ? 170 : big ? 160 : 120;
   const bomb = desktop ? 120 : big ? 110 : 84;
   const boom = desktop ? 88 : big ? 74 : 64;
+  // On a phone the joystick can be used from anywhere in the lower left, also over the board. It
+  // stays clear of the top bar, and the buttons lie on top of it.
+  const zone = isComputer ? null : {
+    left: 0, bottom: sideways ? -8 : 0, width: width * 0.6,
+    height: Math.min(sideways ? height : height * 0.6, height - topInset - (sideways ? SIDEWAYS_HUD_HEIGHT : HUD_HEIGHT) - 8),
+  };
+  const joystick = useJoystick(stick, zone !== null);
   return (
+    <>
+    {zone && <View testID="stick-zone" style={[styles.zone, zone, noBrowserGestures]} {...joystick.handlers} />}
     <View
       pointerEvents="box-none"
       style={[
@@ -37,8 +53,8 @@ export const Controls: React.FC<Props> = ({
         big && styles.together, desktop && styles.cluster,
       ]}
     >
-      <View pointerEvents="box-none">
-        <Joystick color={themeColor} size={stick} />
+      <View pointerEvents={zone ? 'none' : 'box-none'}>
+        <Joystick {...joystick} color={themeColor} size={stick} />
         {desktop && <View pointerEvents="none" style={styles.moveHint}><KeyHint label="ARROWS / WASD" /></View>}
       </View>
 
@@ -61,6 +77,7 @@ export const Controls: React.FC<Props> = ({
         )}
       </View>
     </View>
+    </>
   );
 };
 
@@ -97,29 +114,39 @@ const ARROWS: { dir: Direction; glyph: string; style: object }[] = [
   { dir: 'RIGHT', glyph: '▶', style: { right: 7 } },
 ];
 
-/** Drag-anywhere-on-the-base virtual joystick. Releasing the thumb stops the character. */
-const Joystick: React.FC<{ color: string; size: number }> = ({ color, size }) => {
+/**
+ * Virtual joystick. The spot where the thumb lands is the centre; releasing stops the character.
+ * With `jumps` the drawing moves to that spot too, and goes back when the thumb is lifted.
+ */
+function useJoystick(size: number, jumps: boolean) {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const place = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const base = useRef<React.ComponentRef<typeof View>>(null);
   const steering = useRef<Steering>(CENTERED);
   const [activeDir, setActiveDir] = useState<Direction | null>(null);
+  const [held, setHeld] = useState(false);
   const thumb = Math.round(size * 0.43);
-  const radius = useRef(0);
-  radius.current = (size - thumb) / 2;
+  const latest = useRef({ jumps, radius: 0 });
+  latest.current = { jumps, radius: jumps ? REACH : (size - thumb) / 2 };
 
   const start = useRef<TouchPoint | null>(null);
 
-  // Never leave the character walking when the controls disappear mid-drag.
-  useEffect(() => () => setInputDirection(null), []);
-
   const handlers = useRef(touchHandlers({
-    onStart: p => { if (!start.current) start.current = { ...p }; },
+    onStart: p => {
+      if (start.current) return;
+      start.current = { ...p };
+      setHeld(true);
+      const home = latest.current.jumps && base.current?.getBoundingClientRect();
+      if (home) place.setValue({ x: p.x - home.x - home.width / 2, y: p.y - home.y - home.height / 2 });
+    },
     onMove: p => {
       const from = start.current;
       if (!from || p.id !== from.id) return;
+      const { radius } = latest.current;
       const dx = p.x - from.x;
       const dy = p.y - from.y;
       const distance = Math.hypot(dx, dy);
-      const shown = Math.min(distance, radius.current) / (distance || 1);
+      const shown = Math.min(distance, radius) / (distance || 1);
       pan.setValue({ x: dx * shown, y: dy * shown });
 
       const before = steering.current;
@@ -131,25 +158,43 @@ const Joystick: React.FC<{ color: string; size: number }> = ({ color, size }) =>
       }
 
       // The centre follows a thumb that slides far out, so turning back reacts at once.
-      const reach = radius.current + 10;
+      const reach = radius + 10;
       if (distance > reach) {
         from.x += dx * (1 - reach / distance);
         from.y += dy * (1 - reach / distance);
       }
     },
     onEnd: p => {
-      if (p.id !== start.current?.id) return;
-      start.current = null;
-      steering.current = CENTERED;
-      setInputDirection(null);
-      setActiveDir(null);
-      Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 5 }).start();
+      if (p.id === start.current?.id) release.current();
     },
   })).current;
 
-  return (
-    <View style={[styles.joystickHitArea, noBrowserGestures]} {...handlers}>
+  const release = useRef(() => {
+    if (!start.current) return;
+    start.current = null;
+    steering.current = CENTERED;
+    setInputDirection(null);
+    setActiveDir(null);
+    setHeld(false);
+    place.setValue({ x: 0, y: 0 });
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 5 }).start();
+  });
+
+  // Turning the phone moves everything, so the old centre means nothing any more.
+  useEffect(() => release.current(), [jumps, size]);
+  // Never leave the character walking when the controls disappear mid-drag.
+  useEffect(() => () => setInputDirection(null), []);
+
+  return { handlers, pan, place, base, thumb, activeDir, held, jumps };
+}
+
+const Joystick: React.FC<ReturnType<typeof useJoystick> & { color: string; size: number }> = ({
+  handlers, pan, place, base, thumb, activeDir, held, jumps, color, size,
+}) => (
+  <View style={[styles.joystickHitArea, noBrowserGestures]} {...(jumps ? null : handlers)}>
+    <Animated.View style={{ transform: place.getTranslateTransform(), opacity: !jumps || held ? 1 : 0.75 }}>
       <View
+        ref={base}
         testID="joystick"
         pointerEvents="none"
         style={[styles.joystickBase, { width: size, height: size, borderRadius: size / 2, borderColor: `${color}55` }]}
@@ -167,14 +212,15 @@ const Joystick: React.FC<{ color: string; size: number }> = ({ color, size }) =>
           ]}
         />
       </View>
-    </View>
-  );
-};
+    </Animated.View>
+  </View>
+);
 
 /** A small drawing of a keyboard key, shown on computers only. */
 const KeyHint: React.FC<{ label: string }> = ({ label }) => <Text style={styles.keyHint}>{label}</Text>;
 
 const styles = StyleSheet.create({
+  zone: { position: 'absolute' },
   container: {
     flexDirection: 'row',
     alignItems: 'center',

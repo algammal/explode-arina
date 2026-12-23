@@ -1,5 +1,6 @@
 import { boardLayout, SIDEWAYS_HUD_HEIGHT } from '../components/boardLayout';
-import { steer } from '../components/joystick';
+import { isPressed, steerPad } from '../components/gamepad';
+import { CENTERED, steer } from '../components/joystick';
 import { gameState, resetGameState } from '../game/engine/GameState';
 import { update } from '../game/engine/GameLoop';
 import { clearActionRequests, inputState, setInputDirection } from '../game/engine/Input';
@@ -82,10 +83,10 @@ describe('quick swipes', () => {
 describe('joystick', () => {
   const dir = (x: number, y: number, current: Direction | null = null) => steer(x, y, current).dir;
   it('has a dead zone that does not flicker', () => {
-    expect(dir(10, 0)).toBeNull();
-    expect(dir(13, 0)).toBe('RIGHT');
-    expect(dir(10, 0, 'RIGHT')).toBe('RIGHT');
-    expect(dir(7, 0, 'RIGHT')).toBeNull();
+    expect(dir(7, 0)).toBeNull();
+    expect(dir(9, 0)).toBe('RIGHT');
+    expect(dir(7, 0, 'RIGHT')).toBe('RIGHT');
+    expect(dir(5, 0, 'RIGHT')).toBeNull();
   });
   it('stays on course near a diagonal', () => {
     expect(dir(20, 22, 'RIGHT')).toBe('RIGHT');
@@ -114,4 +115,27 @@ describe('computer layout', () => {
     expect(boardLayout(844, 390, 8, true)).toMatchObject({ desktop: false, sideways: true });
   });
   it('phones and tablets never get it', () => expect(boardLayout(1280, 720, 8).desktop).toBe(false));
+});
+
+describe('gamepad', () => {
+  const pad = (axes: number[], ...pressed: number[]) => ({ axes, buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) })) });
+  it('steers with the left stick and ignores a worn one', () => {
+    expect(steerPad(pad([0.15, -0.1]), CENTERED)).toEqual(CENTERED);
+    expect(steerPad(pad([1, 0.1]), CENTERED).dir).toBe('RIGHT');
+    expect(steerPad(pad([0, -0.6]), CENTERED).dir).toBe('UP');
+    expect(steerPad(pad([]), CENTERED)).toEqual(CENTERED);
+  });
+  it('steers with the arrow buttons; the newest leads and stays in front', () => {
+    const right = steerPad(pad([0, 0], 15), CENTERED);
+    expect(right).toEqual({ dir: 'RIGHT', fallback: null });
+    const both = steerPad(pad([0, 0], 15, 13), right);
+    expect(both).toEqual({ dir: 'DOWN', fallback: 'RIGHT' });
+    expect(steerPad(pad([0, 0], 15, 13), both)).toEqual(both);
+    expect(steerPad(pad([0, 0], 15), both)).toEqual(right);
+  });
+  it('knows its buttons', () => {
+    expect(isPressed(pad([], 0), 'bomb')).toBe(true);
+    expect(isPressed(pad([], 2), 'detonate')).toBe(true);
+    expect(isPressed(pad([], 0), 'start')).toBe(false);
+  });
 });
