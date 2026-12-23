@@ -3,7 +3,8 @@ import { Image, View } from 'react-native';
 import { ALL_ART } from '../game/assets/boardArt';
 import { Dress, picturesOf } from '../game/assets/characterSprites';
 
-// Never keep the player waiting forever for a picture that does not arrive.
+// Never keep the player waiting forever for a picture that does not arrive. Counted from the last
+// one that did: starting while others still load would leave the characters waiting behind them.
 const GIVE_UP_MS = 10_000;
 
 interface Props {
@@ -19,17 +20,23 @@ interface Props {
  */
 export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, onReady }) => {
   const settled = useRef(new Set<number>());
-  const pictures = [...new Set([...ALL_ART, ...dresses.flatMap(picturesOf)])];
+  const pictures = [...new Set([...dresses.flatMap(picturesOf), ...ALL_ART])];
   const wanted = useRef(pictures);
   wanted.current = pictures;
   const key = pictures.join();
 
-  const check = () => onReady(wanted.current.every(p => settled.current.has(p)));
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const check = () => {
+    clearTimeout(timer.current);
+    const ready = wanted.current.every(p => settled.current.has(p));
+    onReady(ready);
+    if (!ready) timer.current = setTimeout(() => onReady(true), GIVE_UP_MS);
+  };
 
   useEffect(() => {
     check();
-    const timer = setTimeout(() => onReady(true), GIVE_UP_MS);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(timer.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, onReady]);
 
