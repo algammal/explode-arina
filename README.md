@@ -13,6 +13,7 @@ Bomb arena game for Android and the web. Expo SDK 58, React Native, TypeScript.
 | `npm run test:ui` | Plays the web build with two fingers (once: `npx playwright install chromium-headless-shell`) |
 | `npm run sprites` | Remake the small sprite sheets after changing art |
 | `npm run publish:test` | Check, build, and update the test site in `build/site/` |
+| `VERCEL_SCOPE=<team> npm run publish:live` | Send the build on the test site to Vercel, only when the owner says so |
 
 ## Where things are
 

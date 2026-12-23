@@ -33,7 +33,8 @@
     "test:ui": "node tests/ui/match.mjs",
     "sprites": "node scripts/sprites.mjs",
     "build:web": "expo export -p web",
-    "publish:test": "bash scripts/publish-test.sh"
+    "publish:test": "bash scripts/publish-test.sh",
+    "publish:live": "bash scripts/publish-live.sh"
   },
   "private": true
 }
