@@ -1,21 +1,10 @@
 // Plays the built web version (dist/) with two real fingers. Run `npm run build:web` first.
 // Needs a browser once: npx playwright install chromium-headless-shell
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { chromium } from 'playwright';
+import { serve } from './serve.mjs';
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png' };
-const server = createServer(async (req, res) => {
-  const name = req.url === '/' ? '/index.html' : decodeURIComponent(req.url.split('?')[0]);
-  try {
-    const body = await readFile(path.join('dist', path.normalize(name)));
-    res.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream' }).end(body);
-  } catch { res.writeHead(404).end(); }
-});
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-
+const site = await serve();
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 const page = await context.newPage();
@@ -24,13 +13,13 @@ page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => m.type() === 'error' && errors.push(m.text()));
 const shots = process.env.SHOTS;
 const shot = name => shots && page.screenshot({ path: `${shots}/${name}.png` });
-const bombs = () => page.evaluate(() => document.body.innerText.match(/\d\/\d/)?.[0]);
+const bombs = () => page.evaluate(() => document.body.innerText.match(/\b\d\/\d\b/)?.[0]);
 const waitBombs = text => page.waitForFunction(t => document.body.innerText.includes(t), text, { timeout: 5000 });
 
 try {
   // Start with saved progress: it must show up in the match.
   await context.addInitScript(() => localStorage.setItem('explode-arena:progress', '{"level":2,"xp":30}'));
-  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.goto(site.url);
   await page.getByText('START').tap();
   await page.getByText('LV 2').waitFor();
   await page.waitForTimeout(3600);
@@ -62,5 +51,5 @@ try {
   console.log('ok: saved level shown, bomb while moving, quick tap, no errors');
 } finally {
   await browser.close();
-  server.close();
+  site.close();
 }

@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Dimensions, View, StyleSheet, Text, TouchableOpacity, Animated,
-} from 'react-native';
+import { View, StyleSheet, Text, Animated } from 'react-native';
 import { CONFIG } from '../game/config';
 import { CellType, Bomb, Explosion, Pickup, PickupType } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
@@ -10,6 +8,8 @@ import { ARENAS } from '../game/config/arenas';
 import { CHARACTERS } from '../game/config/characters';
 import { CharacterSprite } from './CharacterSprite';
 import { HUD } from './HUD';
+import { gameNow, isPaused } from '../game/engine/clock';
+import { boardLayout } from './boardLayout';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
@@ -37,15 +37,17 @@ interface Props {
   characterId: string;
   arenaId: string;
   matchProgress: MatchProgress;
+  layout: ReturnType<typeof boardLayout>;
+  onPause: () => void;
   onRoundEnd: (result: 'VICTORY' | 'GAME_OVER', xp: number) => void;
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgress, onRoundEnd, onHasBombControlChange }) => {
-  const windowWidth = Dimensions.get('window').width;
-  const cellSize = Math.floor(windowWidth / CONFIG.GRID_WIDTH);
-  const gridPixelWidth  = cellSize * CONFIG.GRID_WIDTH;
-  const gridPixelHeight = cellSize * CONFIG.GRID_HEIGHT;
+export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+  // Build the new game before the first draw, so the previous one never flashes up.
+  useState(() => resetGameState(characterId, arenaId));
+
+  const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
   const entitySize = cellSize * SPRITE_SCALE;
   const entityOffset = (cellSize - entitySize) / 2;
 
@@ -55,31 +57,32 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
   const lastTimeRef = useRef(Date.now());
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const notifOpacity = useRef(new Animated.Value(0)).current;
-  const prevPickupCount = useRef(gameState.pickups.length);
-  const levelUpShown = useRef(false);
+  const lastPickupId = useRef<string | null>(null);
   const matchEndFired = useRef(false);
   const prevHasBombControl = useRef(gameState.player.hasBombControl);
 
-  // Reset game when characterId / arenaId change
-  useEffect(() => {
-    resetGameState(characterId, arenaId);
-    matchEndFired.current = false;
-    levelUpShown.current = false;
-    prevHasBombControl.current = gameState.player.hasBombControl;
-    onHasBombControlChange?.(gameState.player.hasBombControl);
-    setStatus(gameState.status);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [characterId, arenaId]);
+  const notify = (text: string) => {
+    setPickupNotif(text);
+    notifOpacity.stopAnimation();
+    Animated.sequence([
+      Animated.timing(notifOpacity, { toValue: 1, duration: 150, useNativeDriver: true }),
+      Animated.delay(1100),
+      Animated.timing(notifOpacity, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start();
+  };
 
   // Game loop
   useEffect(() => {
     let frameId: number;
+    let endTimer: ReturnType<typeof setTimeout> | undefined;
     lastTimeRef.current = Date.now();
 
     const loop = () => {
       const now = Date.now();
       const dt = now - lastTimeRef.current;
       lastTimeRef.current = now;
+      frameId = requestAnimationFrame(loop);
+      if (isPaused()) return;
       update(dt);
 
       // Screen shake
@@ -93,12 +96,10 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
       }
 
       // Pickup notification
-      if (gameState.pickups.length < prevPickupCount.current) {
-        // A pickup was collected — but we don't know which one here.
-        // We read the last collected from player animState 'place_bomb' hint skipped;
-        // instead just show generic "Got pickup!"
+      if (gameState.lastPickup && gameState.lastPickup.id !== lastPickupId.current) {
+        lastPickupId.current = gameState.lastPickup.id;
+        notify(PICKUP_LABEL[gameState.lastPickup.type]);
       }
-      prevPickupCount.current = gameState.pickups.length;
 
       // Bomb-control pickup → surface to parent so the detonate button can appear
       if (gameState.player.hasBombControl !== prevHasBombControl.current) {
@@ -107,15 +108,9 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
       }
 
       // Level-up notification
-      if (gameState.progression.pendingLevelUp && !levelUpShown.current) {
-        levelUpShown.current = true;
-        setPickupNotif(`Level Up! → ${gameState.progression.level}`);
+      if (gameState.progression.pendingLevelUp) {
         gameState.progression.pendingLevelUp = false;
-        Animated.sequence([
-          Animated.timing(notifOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-          Animated.delay(1500),
-          Animated.timing(notifOpacity, { toValue: 0, duration: 400, useNativeDriver: true }),
-        ]).start(() => { levelUpShown.current = false; });
+        notify(`Level Up! → ${gameState.progression.level}`);
       }
 
       setTick(t => t + 1);
@@ -125,14 +120,15 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
       if ((s === 'VICTORY' || s === 'GAME_OVER') && !matchEndFired.current) {
         matchEndFired.current = true;
         // Slight delay so the final frame renders
-        setTimeout(() => onRoundEnd(s, gameState.progression.xpEarnedThisMatch), 1200);
+        endTimer = setTimeout(() => onRoundEnd(s, gameState.progression.xpEarnedThisMatch), 1200);
       }
-
-      frameId = requestAnimationFrame(loop);
     };
 
     frameId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      clearTimeout(endTimer);
+    };
   }, [characterId, arenaId]);
 
   const arenaTheme = ARENAS.find(a => a.id === arenaId)?.theme ?? ARENAS[0].theme;
@@ -146,6 +142,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
         progression={gameState.progression}
         matchProgress={matchProgress}
         themeColor={arenaTheme.ambientGlow}
+        width={hudWidth}
+        onPause={onPause}
       />
 
       <Animated.View
@@ -253,8 +251,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, matchProgres
               height: entitySize,
               opacity: gameState.player.isDead
                 ? 1
-                : Date.now() < gameState.player.damageFlashUntil
-                  ? (Math.floor(Date.now() / 120) % 2 === 0 ? 0.25 : 1)
+                : gameNow() < gameState.player.damageFlashUntil
+                  ? (Math.floor(gameNow() / 120) % 2 === 0 ? 0.25 : 1)
                   : 1,
             },
           ]}

@@ -1,16 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View, SafeAreaView } from 'react-native';
+import {
+  AppState, BackHandler, Platform, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, useWindowDimensions, View,
+} from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
 import { SpritePreloader } from './src/components/SpritePreloader';
+import { boardLayout } from './src/components/boardLayout';
+import { GameResult, PauseOverlay, ResultOverlay } from './src/components/Overlays';
 import { Controls } from './src/components/Controls';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
 import { loadProgress, saveProgress } from './src/game/engine/Progress';
 import { gameState } from './src/game/engine/GameState';
+import { pauseClock, resumeClock } from './src/game/engine/clock';
+import { clearActionRequests } from './src/game/engine/Input';
+import { lossReason, winReason } from './src/game/engine/resultText';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
 type AppScreen = 'HOME' | 'GAME';
+
+// Android draws the app under its status bar; keep the top bar below it.
+const TOP_INSET = Platform.OS === 'android' ? (NativeStatusBar.currentHeight ?? 24) : 8;
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('HOME');
@@ -22,43 +32,106 @@ export default function App() {
   const [stats, setStats] = useState<LifetimeStats>({ matchesWon: 0, matchesLost: 0 });
   const [lastResult, setLastResult] = useState<LastMatchResult | null>(null);
 
+  const [progression, setProgression] = useState(gameState.progression);
+  const [paused, setPaused] = useState(false);
+  // Shown after every game. `after` is where the match stands once the player continues.
+  const [ended, setEnded] = useState<{ result: GameResult; after: MatchProgress } | null>(null);
+  const { width, height } = useWindowDimensions();
+  const layout = boardLayout(width, height, TOP_INSET);
+
   const [spritesReady, setSpritesReady] = useState(false);
   const handleSpritesReady = useCallback(() => setSpritesReady(true), []);
 
   useEffect(() => {
     loadStats().then(setStats);
-    loadProgress().then(saved => { if (saved) gameState.progression = saved; });
+    loadProgress().then(saved => {
+      if (!saved) return;
+      gameState.progression = saved;
+      setProgression(saved);
+    });
   }, []);
 
   const handleStart = useCallback(() => {
     setMatchProgress(createMatchProgress());
     setHasBombControl(false);
+    setEnded(null);
     setLastResult(null);
     setRoundKey(k => k + 1);
     setScreen('GAME');
   }, []);
 
-  const handleRoundEnd = useCallback((result: 'VICTORY' | 'GAME_OVER') => {
-    const { progress, matchWinner } = advanceMatch(matchProgress, result === 'VICTORY' ? 'PLAYER' : 'ENEMY');
-    setMatchProgress(progress);
-    setHasBombControl(false);
-    saveProgress(gameState.progression);
+  const pause = useCallback(() => {
+    // Nothing to pause once the game is decided.
+    if (gameState.status !== 'PLAYING' && gameState.status !== 'COUNTDOWN') return;
+    pauseClock();
+    setPaused(true);
+  }, []);
 
-    if (matchWinner) {
-      const won = matchWinner === 'PLAYER';
-      recordMatchResult(won).then(setStats);
-      setLastResult({ won, leg: progress.leg, legScore: progress.legScore });
+  const resume = useCallback(() => {
+    clearActionRequests();
+    resumeClock();
+    setPaused(false);
+  }, []);
+
+  const exitMatch = useCallback(() => {
+    resume();
+    saveProgress(gameState.progression);
+    setProgression({ ...gameState.progression });
+    setScreen('HOME');
+  }, [resume]);
+
+  // Pause by itself when the player leaves the app or the browser tab, and on Android's back button.
+  useEffect(() => {
+    if (screen !== 'GAME') return;
+    const app = AppState.addEventListener('change', state => { if (state !== 'active') pause(); });
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { pause(); return true; });
+    return () => { app.remove(); back.remove(); };
+  }, [screen, pause]);
+
+  const handleRoundEnd = useCallback((outcome: 'VICTORY' | 'GAME_OVER', xpEarned: number) => {
+    const won = outcome === 'VICTORY';
+    const { progress: after, matchWinner } = advanceMatch(matchProgress, won ? 'PLAYER' : 'ENEMY');
+    saveProgress(gameState.progression);
+    setProgression({ ...gameState.progression });
+
+    const matchWon = matchWinner ? matchWinner === 'PLAYER' : null;
+    if (matchWon !== null) {
+      recordMatchResult(matchWon).then(setStats);
+      setLastResult({ won: matchWon, leg: after.leg, legScore: after.legScore });
+    }
+    const { playerWins, enemyWins } = matchProgress.legScore;
+    setEnded({
+      after,
+      result: {
+        won,
+        matchWon,
+        xpEarned,
+        reason: won ? winReason(gameState.endCause) : lossReason(gameState.endCause),
+        score: `You ${playerWins + (won ? 1 : 0)} – ${enemyWins + (won ? 0 : 1)} Enemy`,
+        next: matchWon !== null ? 'Back to the home screen'
+          : after.leg === 3 ? 'Next: sudden death, one game decides it'
+          : `Next: Round ${after.leg} · Game ${after.legScore.playerWins + after.legScore.enemyWins + 1}`,
+      },
+    });
+  }, [matchProgress]);
+
+  const handleContinue = useCallback(() => {
+    if (!ended) return;
+    setEnded(null);
+    setHasBombControl(false);
+    if (ended.result.matchWon !== null) {
       setScreen('HOME');
     } else {
-      setRoundKey(k => k + 1); // next round, same match
+      setMatchProgress(ended.after);
+      setRoundKey(k => k + 1); // next game, same match
     }
-  }, [matchProgress]);
+  }, [ended]);
 
   return (
     <SafeAreaView style={styles.container}>
       <SpritePreloader onReady={handleSpritesReady} />
       {screen === 'HOME' ? (
-        <HomeScreen stats={stats} lastResult={lastResult} ready={spritesReady} onStart={handleStart} />
+        <HomeScreen stats={stats} lastResult={lastResult} progression={progression} ready={spritesReady} onStart={handleStart} />
       ) : (
         <>
           <View style={styles.gameArea}>
@@ -67,6 +140,8 @@ export default function App() {
               characterId="shadow-ninja"
               arenaId="ancient-temple"
               matchProgress={matchProgress}
+              layout={layout}
+              onPause={pause}
               onRoundEnd={handleRoundEnd}
               onHasBombControlChange={setHasBombControl}
             />
@@ -74,6 +149,8 @@ export default function App() {
           <View style={styles.controlsArea}>
             <Controls hasBombControl={hasBombControl} />
           </View>
+          {paused && <PauseOverlay onResume={resume} onExit={exitMatch} />}
+          {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
         </>
       )}
       <StatusBar style="auto" />
@@ -89,7 +166,7 @@ const styles = StyleSheet.create({
   },
   gameArea: {
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: TOP_INSET,
   },
   controlsArea: {
     flex: 1,

@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { LifetimeStats } from '../game/engine/Stats';
+import { ProgressionState } from '../game/types';
+import { LevelBar } from '../components/LevelBar';
 import { LegScore } from '../game/engine/MatchProgress';
 
 export interface LastMatchResult {
@@ -12,12 +14,13 @@ export interface LastMatchResult {
 interface Props {
   stats: LifetimeStats;
   lastResult?: LastMatchResult | null;
+  progression: ProgressionState;
   /** False while the pictures are still loading. */
   ready: boolean;
   onStart: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, ready, onStart }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -42,6 +45,10 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, ready, onStart 
         <StatBox emoji="🏆" value={stats.matchesWon} label="WON" color="#10b981" />
         <StatBox emoji="💀" value={stats.matchesLost} label="LOST" color="#ff4444" />
         <StatBox emoji="🎯" value={`${winRate}%`} label="WIN RATE" color="#00d4ff" />
+      </View>
+
+      <View style={styles.levelRow}>
+        <LevelBar progression={progression} color="#ff9933" />
       </View>
 
       <Pressable
@@ -104,8 +111,9 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 32,
+    marginBottom: 18,
   },
+  levelRow: { flexDirection: 'row', width: 280, marginBottom: 26 },
   statBox: {
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.05)',

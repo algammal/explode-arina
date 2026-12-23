@@ -84,7 +84,11 @@ export interface Bomb extends Entity {
 export interface Explosion extends Entity {
   duration: number;       // ms remaining
   owner: 'player' | 'enemy'; // whose bomb made it (decides XP)
+  setOffBy?: 'player' | 'enemy'; // whose blast set that bomb off, for a chain reaction
 }
+
+/** The blast that decided a game, for the result screen. */
+export type BlastCause = Pick<Explosion, 'owner' | 'setOffBy'>;
 
 // ─── Pickups ──────────────────────────────────────────────────────────────────
 
@@ -125,6 +129,9 @@ export interface GameState {
   pickups: Pickup[];
   progression: ProgressionState;
   countdown: number;      // 3→2→1→0 when status=COUNTDOWN
+  countdownMs: number;    // ms into the current countdown second
+  endCause: BlastCause | null; // the blast behind the last knock-out
+  lastPickup: { type: PickupType; id: string } | null; // last one the player collected
   screenShake: number;    // ms remaining
 }
 

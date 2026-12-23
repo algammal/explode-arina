@@ -116,6 +116,9 @@ export function createInitialState(
     pickups: [],
     progression: buildProgressionState(),
     countdown: 3,
+    countdownMs: 0,
+    endCause: null,
+    lastPickup: null,
     screenShake: 0,
   };
 }

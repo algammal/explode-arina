@@ -1,0 +1,86 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ProgressionState } from '../game/types';
+import { LevelBar } from './LevelBar';
+
+export interface GameResult {
+  won: boolean;
+  reason: string;
+  xpEarned: number;
+  /** Set when this game decided the whole match. */
+  matchWon: boolean | null;
+  /** What Continue leads to, e.g. "Round 1 · Game 2". */
+  next: string;
+  score: string;
+}
+
+const Dim: React.FC<React.PropsWithChildren> = ({ children }) => (
+  <View style={styles.dim}>
+    <View style={styles.card}>{children}</View>
+  </View>
+);
+
+const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: boolean }> = ({ label, onPress, quiet }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="button"
+    style={({ pressed }) => [styles.button, quiet && styles.quiet, pressed && { transform: [{ scale: 0.96 }] }]}
+  >
+    <Text style={[styles.buttonText, quiet && styles.quietText]}>{label}</Text>
+  </Pressable>
+);
+
+export const PauseOverlay: React.FC<{ onResume: () => void; onExit: () => void }> = ({ onResume, onExit }) => (
+  <Dim>
+    <Text style={styles.title}>PAUSED</Text>
+    <BigButton label="▶  RESUME" onPress={onResume} />
+    <BigButton label="EXIT MATCH" onPress={onExit} quiet />
+    <Text style={styles.small}>If you exit, this match won't count as a win or a loss. You keep your XP.</Text>
+  </Dim>
+);
+
+export const ResultOverlay: React.FC<{
+  result: GameResult; progression: ProgressionState; onContinue: () => void;
+}> = ({ result, progression, onContinue }) => {
+  const color = result.won ? '#10b981' : '#ff5555';
+  const title = result.matchWon === null
+    ? (result.won ? 'GAME WON!' : 'GAME LOST')
+    : (result.matchWon ? 'MATCH WON!' : 'MATCH LOST');
+  return (
+    <Dim>
+      <Text style={styles.emoji}>{result.won ? '🏆' : '💀'}</Text>
+      <Text style={[styles.title, { color }]}>{title}</Text>
+      <Text style={styles.reason}>{result.reason}</Text>
+      <Text style={styles.score}>{result.score}</Text>
+      <Text style={styles.xp}>+{result.xpEarned} XP</Text>
+      <View style={styles.level}><LevelBar progression={progression} color="#ff9933" /></View>
+      <BigButton label="CONTINUE" onPress={onContinue} />
+      <Text style={styles.small}>{result.next}</Text>
+    </Dim>
+  );
+};
+
+const styles = StyleSheet.create({
+  dim: {
+    ...StyleSheet.absoluteFill, zIndex: 500, elevation: 50, alignItems: 'center', justifyContent: 'center',
+    padding: 20, backgroundColor: 'rgba(5,3,12,0.82)',
+  },
+  card: {
+    width: '100%', maxWidth: 360, alignItems: 'center', gap: 12, padding: 22, borderRadius: 22,
+    backgroundColor: '#1d1a33', borderWidth: 2, borderColor: 'rgba(255,255,255,0.14)',
+  },
+  emoji: { fontSize: 44 },
+  title: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: 1, textAlign: 'center' },
+  reason: { color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center', lineHeight: 25 },
+  score: { color: 'rgba(255,255,255,0.75)', fontSize: 16, fontWeight: '700' },
+  xp: { color: '#ffb45c', fontSize: 20, fontWeight: '900' },
+  level: { flexDirection: 'row', width: '100%' },
+  button: {
+    width: '100%', minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#ff6b00', marginTop: 6,
+  },
+  buttonText: { color: '#fff', fontSize: 20, fontWeight: '900', letterSpacing: 2 },
+  quiet: { backgroundColor: 'transparent', borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)', marginTop: 0 },
+  quietText: { fontSize: 17 },
+  small: { color: 'rgba(255,255,255,0.65)', fontSize: 13, textAlign: 'center', lineHeight: 18 },
+});

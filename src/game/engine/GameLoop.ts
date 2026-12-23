@@ -3,6 +3,7 @@ import { inputState, clearActionRequests } from './Input';
 import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
 import { CellType, Bomb, Direction, Enemy, Pickup, PickupType } from '../types';
 import { tickAI } from './AISystem';
+import { gameNow } from './clock';
 
 // ─── Movement helpers ─────────────────────────────────────────────────────────
 
@@ -89,7 +90,7 @@ function applyEnemyPickup(enemy: Enemy, pickup: Pickup) {
 
 // ─── Explosion ────────────────────────────────────────────────────────────────
 
-function explodeBomb(bomb: Bomb) {
+function explodeBomb(bomb: Bomb, setOffBy?: Bomb['owner']) {
   const index = gameState.bombs.indexOf(bomb);
   if (index === -1) return; // already set off by a chain reaction
   gameState.bombs.splice(index, 1);
@@ -117,6 +118,7 @@ function explodeBomb(bomb: Bomb) {
       position: { x, y },
       duration: CONFIG.EXPLOSION_DURATION,
       owner: bomb.owner,
+      setOffBy,
     });
 
   addExp(bomb.position.x, bomb.position.y);
@@ -138,7 +140,7 @@ function explodeBomb(bomb: Bomb) {
       // Chain reaction
       const chained = gameState.bombs.find(b => b.position.x === ex && b.position.y === ey);
       if (chained) {
-        explodeBomb(chained);
+        explodeBomb(chained, bomb.owner);
         break;
       }
       addExp(ex, ey);
@@ -148,12 +150,10 @@ function explodeBomb(bomb: Bomb) {
 
 // ─── Countdown ────────────────────────────────────────────────────────────────
 
-let countdownAccum = 0;
-
 function updateCountdown(dtMs: number) {
-  countdownAccum += dtMs;
-  if (countdownAccum >= 1000) {
-    countdownAccum -= 1000;
+  gameState.countdownMs += dtMs;
+  if (gameState.countdownMs >= 1000) {
+    gameState.countdownMs -= 1000;
     gameState.countdown--;
     if (gameState.countdown <= 0) {
       gameState.status = 'PLAYING';
@@ -177,7 +177,7 @@ export function update(dtMs: number) {
 
   const cappedDtMs = Math.min(dtMs, 100);
   const dt = cappedDtMs / 1000;
-  const now = Date.now();
+  const now = gameNow();
 
   if (gameState.screenShake > 0) {
     gameState.screenShake = Math.max(0, gameState.screenShake - cappedDtMs);
@@ -265,7 +265,8 @@ export function update(dtMs: number) {
   if (!player.isDead && now > player.invulnerableUntil) {
     const px = Math.round(player.position.x);
     const py = Math.round(player.position.y);
-    if (gameState.explosions.some(e => e.position.x === px && e.position.y === py)) {
+    const hit = gameState.explosions.find(e => e.position.x === px && e.position.y === py);
+    if (hit) {
       player.health--;
       player.damageFlashUntil = now + CONFIG.INVULNERABILITY_MS;
       player.invulnerableUntil = now + CONFIG.INVULNERABILITY_MS;
@@ -277,6 +278,7 @@ export function update(dtMs: number) {
         player.damageFlashUntil = now + CONFIG.EXTRA_LIFE_INVULNERABILITY_MS;
         player.invulnerableUntil = now + CONFIG.EXTRA_LIFE_INVULNERABILITY_MS;
       } else if (player.health <= 0) {
+        gameState.endCause = { owner: hit.owner, setOffBy: hit.setOffBy };
         player.isDead = true;
         player.animState = 'dead';
         gameState.status = 'GAME_OVER';
@@ -296,6 +298,7 @@ export function update(dtMs: number) {
         enemy.invulnerableUntil = now + 800;
         enemy.animState = 'damage';
         if (enemy.health <= 0) {
+          gameState.endCause = { owner: hits[0].owner, setOffBy: hits[0].setOffBy };
           enemy.isDead = true;
           enemy.animState = 'dead';
           // No kill XP when an enemy blows itself up.
@@ -320,6 +323,7 @@ export function update(dtMs: number) {
       const pk = gameState.pickups[i];
       if (pk.position.x === px && pk.position.y === py) {
         applyPickup(pk);
+        gameState.lastPickup = { type: pk.type, id: pk.id };
         gameState.pickups.splice(i, 1);
       }
     }
