@@ -30,7 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "check": "npm run typecheck && npm test",
-    "test:ui": "node tests/ui/match.mjs",
+    "test:ui": "node tests/ui/match.mjs && node tests/ui/slow-start.mjs",
     "sprites": "node scripts/sprites.mjs",
     "build:web": "expo export -p web",
     "publish:test": "bash scripts/publish-test.sh",

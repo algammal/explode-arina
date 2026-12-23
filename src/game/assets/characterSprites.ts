@@ -95,3 +95,19 @@ export const CHARACTER_SPRITES: Record<CharacterSpriteKey, CharacterSpriteSet> =
     },
   },
 };
+
+const animationLists = new Map<CharacterSpriteSet, SpriteAnimation[]>();
+
+/** Every animation of one character, as a stable list. */
+export function allAnimations(set: CharacterSpriteSet): SpriteAnimation[] {
+  let list = animationLists.get(set);
+  if (!list) {
+    list = [...Object.values(set.idle), ...Object.values(set.walk)];
+    animationLists.set(set, list);
+  }
+  return list;
+}
+
+/** Every sheet in the game, for loading before the first match. */
+export const ALL_SHEETS: number[] = Object.values(CHARACTER_SPRITES)
+  .flatMap(set => allAnimations(set).map(a => a.sheet));

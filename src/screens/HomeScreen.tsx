@@ -12,10 +12,12 @@ export interface LastMatchResult {
 interface Props {
   stats: LifetimeStats;
   lastResult?: LastMatchResult | null;
+  /** False while the pictures are still loading. */
+  ready: boolean;
   onStart: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, onStart }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, ready, onStart }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -44,9 +46,10 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, onStart }) => {
 
       <Pressable
         onPress={onStart}
-        style={({ pressed }) => [styles.startBtn, pressed && styles.startBtnPressed]}
+        disabled={!ready}
+        style={({ pressed }) => [styles.startBtn, !ready && { opacity: 0.5 }, pressed && styles.startBtnPressed]}
       >
-        <Text style={styles.startBtnText}>▶  START</Text>
+        <Text style={styles.startBtnText}>{ready ? '▶  START' : 'LOADING…'}</Text>
       </Pressable>
 
       <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>

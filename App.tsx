@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, SafeAreaView } from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
+import { SpritePreloader } from './src/components/SpritePreloader';
 import { Controls } from './src/components/Controls';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
@@ -20,6 +21,9 @@ export default function App() {
   const [matchProgress, setMatchProgress] = useState<MatchProgress>(createMatchProgress());
   const [stats, setStats] = useState<LifetimeStats>({ matchesWon: 0, matchesLost: 0 });
   const [lastResult, setLastResult] = useState<LastMatchResult | null>(null);
+
+  const [spritesReady, setSpritesReady] = useState(false);
+  const handleSpritesReady = useCallback(() => setSpritesReady(true), []);
 
   useEffect(() => {
     loadStats().then(setStats);
@@ -50,30 +54,28 @@ export default function App() {
     }
   }, [matchProgress]);
 
-  if (screen === 'HOME') {
-    return (
-      <SafeAreaView style={styles.container}>
-        <HomeScreen stats={stats} lastResult={lastResult} onStart={handleStart} />
-        <StatusBar style="auto" />
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.gameArea}>
-        <GameCanvas
-          key={roundKey}
-          characterId="shadow-ninja"
-          arenaId="ancient-temple"
-          matchProgress={matchProgress}
-          onRoundEnd={handleRoundEnd}
-          onHasBombControlChange={setHasBombControl}
-        />
-      </View>
-      <View style={styles.controlsArea}>
-        <Controls hasBombControl={hasBombControl} />
-      </View>
+      <SpritePreloader onReady={handleSpritesReady} />
+      {screen === 'HOME' ? (
+        <HomeScreen stats={stats} lastResult={lastResult} ready={spritesReady} onStart={handleStart} />
+      ) : (
+        <>
+          <View style={styles.gameArea}>
+            <GameCanvas
+              key={roundKey}
+              characterId="shadow-ninja"
+              arenaId="ancient-temple"
+              matchProgress={matchProgress}
+              onRoundEnd={handleRoundEnd}
+              onHasBombControlChange={setHasBombControl}
+            />
+          </View>
+          <View style={styles.controlsArea}>
+            <Controls hasBombControl={hasBombControl} />
+          </View>
+        </>
+      )}
       <StatusBar style="auto" />
     </SafeAreaView>
   );
