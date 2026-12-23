@@ -10,6 +10,7 @@ export const CONFIG = {
   MAX_SPEED: 10,
   MAX_BOMBS: 5,
   INVULNERABILITY_MS: 1500,
+  EXTRA_LIFE_INVULNERABILITY_MS: 2500, // after spending an extra life
   BASE_HEALTH: 3,
   BASE_LIVES: 1,
   BASE_BOMBS: 1,

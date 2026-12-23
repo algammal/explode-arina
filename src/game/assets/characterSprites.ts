@@ -1,5 +1,6 @@
 // ─── Sprite-sheet data for characters with real art ───────────────────────────
-// Packs live in src/components/charecters/<key>/. Metro requires static string
+// Full-size originals live in src/components/charecters/<key>/; the game loads the
+// small copies in assets/sprites/<key>/, made by `npm run sprites`. Metro requires static string
 // literals, so every sheet + frame-map is required explicitly below.
 
 export interface SpriteFrame {
@@ -36,61 +37,77 @@ export const CHARACTER_SPRITES: Record<CharacterSpriteKey, CharacterSpriteSet> =
   ninja: {
     idle: {
       UP: {
-        sheet: require('../../components/charecters/ninja/ninja-idle-up.png'),
-        data: require('../../components/charecters/ninja/ninja-idle-up.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-idle-up.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-idle-up.json'),
       },
       DOWN: {
-        sheet: require('../../components/charecters/ninja/ninja-idle-down.png'),
-        data: require('../../components/charecters/ninja/ninja-idle-down.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-idle-down.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-idle-down.json'),
       },
       RIGHT: {
-        sheet: require('../../components/charecters/ninja/ninja-idle-right.png'),
-        data: require('../../components/charecters/ninja/ninja-idle-right.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-idle-right.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-idle-right.json'),
       },
     },
     walk: {
       UP: {
-        sheet: require('../../components/charecters/ninja/ninja-walk-up.png'),
-        data: require('../../components/charecters/ninja/ninja-walk-up.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-walk-up.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-walk-up.json'),
       },
       DOWN: {
-        sheet: require('../../components/charecters/ninja/ninja-walk-down.png'),
-        data: require('../../components/charecters/ninja/ninja-walk-down.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-walk-down.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-walk-down.json'),
       },
       RIGHT: {
-        sheet: require('../../components/charecters/ninja/ninja-walk-right.png'),
-        data: require('../../components/charecters/ninja/ninja-walk-right.json'),
+        sheet: require('../../../assets/sprites/ninja/ninja-walk-right.webp'),
+        data: require('../../../assets/sprites/ninja/ninja-walk-right.json'),
       },
     },
   },
   witch: {
     idle: {
       UP: {
-        sheet: require('../../components/charecters/witch/witch-idle-up.png'),
-        data: require('../../components/charecters/witch/witch-idle-up.json'),
+        sheet: require('../../../assets/sprites/witch/witch-idle-up.webp'),
+        data: require('../../../assets/sprites/witch/witch-idle-up.json'),
       },
       DOWN: {
-        sheet: require('../../components/charecters/witch/witch-idle-down.png'),
-        data: require('../../components/charecters/witch/witch-idle-down.json'),
+        sheet: require('../../../assets/sprites/witch/witch-idle-down.webp'),
+        data: require('../../../assets/sprites/witch/witch-idle-down.json'),
       },
       RIGHT: {
-        sheet: require('../../components/charecters/witch/witch-idle-right.png'),
-        data: require('../../components/charecters/witch/witch-idle-right.json'),
+        sheet: require('../../../assets/sprites/witch/witch-idle-right.webp'),
+        data: require('../../../assets/sprites/witch/witch-idle-right.json'),
       },
     },
     walk: {
       UP: {
-        sheet: require('../../components/charecters/witch/witch-walk-up.png'),
-        data: require('../../components/charecters/witch/witch-walk-up.json'),
+        sheet: require('../../../assets/sprites/witch/witch-walk-up.webp'),
+        data: require('../../../assets/sprites/witch/witch-walk-up.json'),
       },
       DOWN: {
-        sheet: require('../../components/charecters/witch/witch-walk-down.png'),
-        data: require('../../components/charecters/witch/witch-walk-down.json'),
+        sheet: require('../../../assets/sprites/witch/witch-walk-down.webp'),
+        data: require('../../../assets/sprites/witch/witch-walk-down.json'),
       },
       RIGHT: {
-        sheet: require('../../components/charecters/witch/witch-walk-right.png'),
-        data: require('../../components/charecters/witch/witch-walk-right.json'),
+        sheet: require('../../../assets/sprites/witch/witch-walk-right.webp'),
+        data: require('../../../assets/sprites/witch/witch-walk-right.json'),
       },
     },
   },
 };
+
+const animationLists = new Map<CharacterSpriteSet, SpriteAnimation[]>();
+
+/** Every animation of one character, as a stable list. */
+export function allAnimations(set: CharacterSpriteSet): SpriteAnimation[] {
+  let list = animationLists.get(set);
+  if (!list) {
+    list = [...Object.values(set.idle), ...Object.values(set.walk)];
+    animationLists.set(set, list);
+  }
+  return list;
+}
+
+/** Every sheet in the game, for loading before the first match. */
+export const ALL_SHEETS: number[] = Object.values(CHARACTER_SPRITES)
+  .flatMap(set => allAnimations(set).map(a => a.sheet));

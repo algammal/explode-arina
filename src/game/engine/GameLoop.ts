@@ -1,5 +1,5 @@
 import { gameState } from './GameState';
-import { inputState } from './Input';
+import { inputState, clearActionRequests } from './Input';
 import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
 import { CellType, Bomb, Direction, Enemy, Pickup, PickupType } from '../types';
 import { tickAI } from './AISystem';
@@ -42,6 +42,8 @@ function awardXP(amount: number) {
     prog.xpToNext = XP_CURVE[Math.min(prog.level - 1, XP_CURVE.length - 1)];
     prog.pendingLevelUp = true;
   }
+  // At the level cap XP stops at a full bar instead of growing past it.
+  prog.xp = Math.min(prog.xp, prog.xpToNext);
 }
 
 // ─── Pickup helpers ───────────────────────────────────────────────────────────
@@ -87,14 +89,17 @@ function applyEnemyPickup(enemy: Enemy, pickup: Pickup) {
 
 // ─── Explosion ────────────────────────────────────────────────────────────────
 
-function explodeBomb(bomb: Bomb, index: number) {
+function explodeBomb(bomb: Bomb) {
+  const index = gameState.bombs.indexOf(bomb);
+  if (index === -1) return; // already set off by a chain reaction
   gameState.bombs.splice(index, 1);
 
   // Decrement owner's active bomb count
   if (bomb.owner === 'player') {
     gameState.player.activeBombs = Math.max(0, gameState.player.activeBombs - 1);
   } else {
-    for (const e of gameState.enemies) e.activeBombs = Math.max(0, e.activeBombs - 1);
+    const owner = gameState.enemies.find(e => e.id === bomb.ownerId);
+    if (owner) owner.activeBombs = Math.max(0, owner.activeBombs - 1);
   }
 
   gameState.screenShake = 400;
@@ -111,6 +116,7 @@ function explodeBomb(bomb: Bomb, index: number) {
       id: `exp-${Date.now()}-${x}-${y}-${Math.random().toString(36).slice(2,4)}`,
       position: { x, y },
       duration: CONFIG.EXPLOSION_DURATION,
+      owner: bomb.owner,
     });
 
   addExp(bomb.position.x, bomb.position.y);
@@ -126,13 +132,13 @@ function explodeBomb(bomb: Bomb, index: number) {
         gameState.arena[ey][ex] = CellType.EMPTY;
         addExp(ex, ey);
         maybeSpawnPickup(ex, ey);
-        awardXP(XP_AWARDS.DESTROY_BLOCK);
+        if (bomb.owner === 'player') awardXP(XP_AWARDS.DESTROY_BLOCK);
         break;
       }
       // Chain reaction
-      const chainIdx = gameState.bombs.findIndex(b => b.position.x === ex && b.position.y === ey);
-      if (chainIdx !== -1) {
-        explodeBomb(gameState.bombs[chainIdx], chainIdx);
+      const chained = gameState.bombs.find(b => b.position.x === ex && b.position.y === ey);
+      if (chained) {
+        explodeBomb(chained);
         break;
       }
       addExp(ex, ey);
@@ -160,10 +166,14 @@ function updateCountdown(dtMs: number) {
 
 export function update(dtMs: number) {
   if (gameState.status === 'COUNTDOWN') {
+    clearActionRequests(); // a tap during 3-2-1 must not drop a bomb when the round starts
     updateCountdown(dtMs);
     return;
   }
-  if (gameState.status !== 'PLAYING') return;
+  if (gameState.status !== 'PLAYING') {
+    clearActionRequests();
+    return;
+  }
 
   const cappedDtMs = Math.min(dtMs, 100);
   const dt = cappedDtMs / 1000;
@@ -221,6 +231,7 @@ export function update(dtMs: number) {
         timer: CONFIG.BOMB_TIMER,
         explosionRange: player.bombRange,
         owner: 'player',
+        ownerId: player.id,
         controlled: player.hasBombControl,
       });
       player.activeBombs++;
@@ -232,21 +243,16 @@ export function update(dtMs: number) {
   // ── Bomb control detonate — explode every controlled bomb, not just one ────
   if (inputState.wantsToDetonate) {
     const controlled = gameState.bombs.filter(b => b.owner === 'player' && b.controlled);
-    for (const bomb of controlled) {
-      // A chain reaction from an earlier bomb in this batch may have already removed it.
-      const idx = gameState.bombs.indexOf(bomb);
-      if (idx !== -1) explodeBomb(bomb, idx);
-    }
+    for (const bomb of controlled) explodeBomb(bomb);
     inputState.wantsToDetonate = false;
   }
 
   // ── Bomb timers ────────────────────────────────────────────────────────────
-  for (let i = gameState.bombs.length - 1; i >= 0; i--) {
-    const bomb = gameState.bombs[i];
-    if (!bomb.controlled) {
-      bomb.timer -= cappedDtMs;
-      if (bomb.timer <= 0) explodeBomb(bomb, i);
-    }
+  // Iterate over a copy: one explosion can remove several bombs from the live list.
+  for (const bomb of [...gameState.bombs]) {
+    if (bomb.controlled) continue;
+    bomb.timer -= cappedDtMs;
+    if (bomb.timer <= 0) explodeBomb(bomb);
   }
 
   // ── Explosion timers ───────────────────────────────────────────────────────
@@ -264,7 +270,13 @@ export function update(dtMs: number) {
       player.damageFlashUntil = now + CONFIG.INVULNERABILITY_MS;
       player.invulnerableUntil = now + CONFIG.INVULNERABILITY_MS;
       player.animState = 'damage';
-      if (player.health <= 0) {
+      if (player.health <= 0 && player.lives > 1) {
+        // Spend an extra life: back to full health, with a longer moment of safety.
+        player.lives--;
+        player.health = player.maxHealth;
+        player.damageFlashUntil = now + CONFIG.EXTRA_LIFE_INVULNERABILITY_MS;
+        player.invulnerableUntil = now + CONFIG.EXTRA_LIFE_INVULNERABILITY_MS;
+      } else if (player.health <= 0) {
         player.isDead = true;
         player.animState = 'dead';
         gameState.status = 'GAME_OVER';
@@ -273,27 +285,27 @@ export function update(dtMs: number) {
   }
 
   // ── Collision — enemy hit ──────────────────────────────────────────────────
-  let allDead = true;
   for (const enemy of gameState.enemies) {
     if (enemy.isDead) continue;
-    allDead = false;
     if (now > enemy.invulnerableUntil) {
       const ex = Math.round(enemy.position.x);
       const ey = Math.round(enemy.position.y);
-      if (gameState.explosions.some(e => e.position.x === ex && e.position.y === ey)) {
+      const hits = gameState.explosions.filter(e => e.position.x === ex && e.position.y === ey);
+      if (hits.length > 0) {
         enemy.health--;
         enemy.invulnerableUntil = now + 800;
         enemy.animState = 'damage';
         if (enemy.health <= 0) {
           enemy.isDead = true;
           enemy.animState = 'dead';
-          allDead = true;
-          awardXP(XP_AWARDS.KILL_ENEMY);
+          // No kill XP when an enemy blows itself up.
+          if (hits.some(e => e.owner === 'player')) awardXP(XP_AWARDS.KILL_ENEMY);
         }
       }
     }
   }
 
+  const allDead = gameState.enemies.every(e => e.isDead);
   if (allDead && gameState.enemies.length > 0 && gameState.status === 'PLAYING') {
     awardXP(XP_AWARDS.WIN_MATCH);
     gameState.status = 'VICTORY';

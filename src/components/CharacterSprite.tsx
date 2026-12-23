@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import { CharacterData } from '../game/config/characters';
-import { CHARACTER_SPRITES } from '../game/assets/characterSprites';
+import { allAnimations, CHARACTER_SPRITES } from '../game/assets/characterSprites';
 import { SpriteSheetAnimator } from './SpriteSheetAnimator';
 
 interface Props {
@@ -32,6 +32,7 @@ export const CharacterSprite: React.FC<Props> = ({
     return (
       <View style={[styles.sprite, { width: size, height: size, opacity }]}>
         <SpriteSheetAnimator
+          animations={allAnimations(spriteSet)}
           animation={animation}
           size={size}
           fps={animKey === 'walk' ? 14 : 8}

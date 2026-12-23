@@ -3,15 +3,22 @@ import { View, Image, StyleSheet } from 'react-native';
 import { SpriteAnimation } from '../game/assets/characterSprites';
 
 interface Props {
+  /** Every animation this character can switch to. */
+  animations: SpriteAnimation[];
+  /** The one playing now; must be one of `animations`. */
   animation: SpriteAnimation;
   size: number;
   fps?: number;
   mirror?: boolean;
 }
 
-/** Plays one frame-map + sheet pair by cropping a scaled Image inside a clipped box. */
-export const SpriteSheetAnimator: React.FC<Props> = ({ animation, size, fps = 12, mirror = false }) => {
-  const { data, sheet } = animation;
+/**
+ * Plays one frame-map + sheet pair by cropping a scaled Image inside a clipped box.
+ * All sheets stay mounted and only the playing one is visible: swapping the source of a
+ * single Image shows nothing until the new sheet is loaded, which made characters vanish.
+ */
+export const SpriteSheetAnimator: React.FC<Props> = ({ animations, animation, size, fps = 12, mirror = false }) => {
+  const { data } = animation;
   const frameKeys = Object.keys(data.frames);
   const frameCount = frameKeys.length;
 
@@ -54,20 +61,39 @@ export const SpriteSheetAnimator: React.FC<Props> = ({ animation, size, fps = 12
 
   return (
     <View style={[styles.clip, { width: size, height: size }, mirror && { transform: [{ scaleX: -1 }] }]}>
-      <Image
-        source={sheet}
-        fadeDuration={0}
-        style={{
-          position: 'absolute',
-          width: data.meta.size.w * scale,
-          height: data.meta.size.h * scale,
-          left: -frame.x * scale,
-          top: -frame.y * scale,
-        }}
-      />
+      {animations.map(a => {
+        const active = a === animation;
+        return (
+          <Sheet
+            key={a.sheet}
+            animation={a}
+            scale={active ? scale : size / a.data.meta.frame_size.w}
+            x={active ? frame.x : 0}
+            y={active ? frame.y : 0}
+            visible={active}
+          />
+        );
+      })}
     </View>
   );
 };
+
+const Sheet = React.memo(({ animation, scale, x, y, visible }: {
+  animation: SpriteAnimation; scale: number; x: number; y: number; visible: boolean;
+}) => (
+  <Image
+    source={animation.sheet}
+    fadeDuration={0}
+    style={{
+      position: 'absolute',
+      width: animation.data.meta.size.w * scale,
+      height: animation.data.meta.size.h * scale,
+      left: -x * scale,
+      top: -y * scale,
+      opacity: visible ? 1 : 0,
+    }}
+  />
+));
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },

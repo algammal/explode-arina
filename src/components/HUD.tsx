@@ -61,6 +61,7 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
             <StatPill icon="💣" value={`${player.activeBombs}/${player.maxBombs}`} color={PICKUP_COLORS.EXTRA_BOMB} />
             <StatPill icon="🔥" value={`${player.bombRange}`} color={PICKUP_COLORS.BOMB_RANGE} />
             <StatPill icon="⚡" value={player.speed.toFixed(1)} color={PICKUP_COLORS.SPEED} />
+            {player.lives > 1 && <StatPill icon="💖" value={`+${player.lives - 1}`} color={PICKUP_COLORS.EXTRA_LIFE} />}
             {player.hasBombControl && <StatPill icon="🎯" value="RC" color={PICKUP_COLORS.BOMB_CONTROL} />}
           </View>
         </View>

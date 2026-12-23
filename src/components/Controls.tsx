@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
-import { View, Pressable, StyleSheet, Text, PanResponder, Animated } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, Text, Animated } from 'react-native';
 import { setInputDirection, requestBombPlacement, requestDetonate } from '../game/engine/Input';
 import { Direction } from '../game/types';
+import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
 
 interface Props {
   hasBombControl?: boolean;
@@ -13,34 +14,47 @@ export const Controls: React.FC<Props> = ({
   themeColor = '#00d4ff',
 }) => {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, noBrowserGestures]}>
       <Joystick color={themeColor} />
 
       {/* Action buttons */}
       <View style={styles.actionContainer}>
-        {/* Bomb button — onPressIn fires on touch-down, so a slight finger drift
-            during the tap (common while the other hand works the joystick) can't
-            silently cancel it the way onPress's release-inside-bounds check would. */}
-        <Pressable
-          onPressIn={requestBombPlacement}
-          hitSlop={16}
-          style={({ pressed }) => [styles.bombBtn, pressed && styles.bombBtnPressed]}
-        >
-          <Text style={styles.bombEmoji}>💣</Text>
-          <Text style={[styles.btnLabel, { color: '#ff4444' }]}>BOMB</Text>
-        </Pressable>
+        <ActionButton
+          label="BOMB" icon="💣" color="#ff4444" onPress={requestBombPlacement}
+          style={styles.bombBtn} pressedStyle={styles.bombBtnPressed}
+        />
 
         {/* Detonate button — only shown when player has bomb control */}
         {hasBombControl && (
-          <Pressable
-            onPressIn={requestDetonate}
-            hitSlop={16}
-            style={({ pressed }) => [styles.detonateBtn, pressed && styles.detonateBtnPressed]}
-          >
-            <Text style={styles.bombEmoji}>🎯</Text>
-            <Text style={[styles.btnLabel, { color: '#f97316' }]}>BOOM</Text>
-          </Pressable>
+          <ActionButton
+            label="BOOM" icon="🎯" color="#f97316" onPress={requestDetonate}
+            style={styles.detonateBtn} pressedStyle={styles.detonateBtnPressed}
+          />
         )}
+      </View>
+    </View>
+  );
+};
+
+/** Fires on touch-down, also while another finger holds the joystick. */
+const ActionButton: React.FC<{
+  label: string; icon: string; color: string; onPress: () => void; style: object; pressedStyle: object;
+}> = ({ label, icon, color, onPress, style, pressedStyle }) => {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={styles.hitArea}
+      {...touchHandlers({
+        onStart: () => { setPressed(true); onPress(); },
+        onEnd: () => setPressed(false),
+      })}
+    >
+      <View pointerEvents="none" style={[style, pressed && pressedStyle]}>
+        <Text style={styles.bombEmoji}>{icon}</Text>
+        <Text style={[styles.btnLabel, { color }]}>{label}</Text>
       </View>
     </View>
   );
@@ -63,36 +77,40 @@ const Joystick = ({ color }: { color: string }) => {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const currentDir = useRef<Direction | null>(null);
 
-  const resetThumb = () => {
-    Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 5 }).start();
-    currentDir.current = null;
-    setInputDirection(null);
-  };
+  const start = useRef<TouchPoint | null>(null);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderMove: (_, gesture) => {
-        const { dx, dy } = gesture;
-        const distance = Math.min(Math.sqrt(dx * dx + dy * dy), JOYSTICK_MAX_RADIUS);
-        const angle = Math.atan2(dy, dx);
-        pan.setValue({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance });
+  // Never leave the character walking when the controls disappear mid-drag.
+  useEffect(() => () => setInputDirection(null), []);
 
-        const dir = directionFromOffset(dx, dy);
-        if (dir !== currentDir.current) {
-          currentDir.current = dir;
-          setInputDirection(dir);
-        }
-      },
-      onPanResponderRelease: resetThumb,
-      onPanResponderTerminate: resetThumb,
-    }),
-  ).current;
+  const handlers = useRef(touchHandlers({
+    onStart: p => { if (!start.current) start.current = p; },
+    onMove: p => {
+      if (p.id !== start.current?.id) return;
+      const dx = p.x - start.current.x;
+      const dy = p.y - start.current.y;
+      const distance = Math.min(Math.sqrt(dx * dx + dy * dy), JOYSTICK_MAX_RADIUS);
+      const angle = Math.atan2(dy, dx);
+      pan.setValue({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance });
+
+      const dir = directionFromOffset(dx, dy);
+      if (dir !== currentDir.current) {
+        currentDir.current = dir;
+        setInputDirection(dir);
+      }
+    },
+    onEnd: p => {
+      if (p.id !== start.current?.id) return;
+      start.current = null;
+      currentDir.current = null;
+      setInputDirection(null);
+      Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 5 }).start();
+    },
+  })).current;
 
   return (
-    <View style={[styles.joystickBase, { borderColor: `${color}55` }]} {...panResponder.panHandlers}>
+    <View style={[styles.joystickBase, { borderColor: `${color}55` }]} {...handlers}>
       <Animated.View
+        pointerEvents="none"
         style={[
           styles.joystickThumb,
           { backgroundColor: `${color}33`, borderColor: color, transform: pan.getTranslateTransform() },
@@ -128,8 +146,9 @@ const styles = StyleSheet.create({
   },
   actionContainer: {
     alignItems: 'center',
-    gap: 10,
+    gap: 32,
   },
+  hitArea: { padding: 16, margin: -16 }, // easier to hit than the drawn circle
   bombBtn: {
     width: 84,
     height: 84,
