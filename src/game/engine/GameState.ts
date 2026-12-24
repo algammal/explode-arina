@@ -120,6 +120,7 @@ export function createInitialState(
     endCause: null,
     lastPickup: null,
     screenShake: 0,
+    tally: { crates: 0, pickups: 0, bombs: 0, hits: 0, ms: 0 },
   };
 }
 

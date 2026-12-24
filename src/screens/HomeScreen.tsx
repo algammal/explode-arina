@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import { LifetimeStats } from '../game/engine/Stats';
 import { ProgressionState } from '../game/types';
 import { LevelBar } from '../components/LevelBar';
@@ -28,14 +28,22 @@ interface Props {
   dress: Dress;
   name: string;
   topInset: number;
+  /** One line under the level: the challenge to do now, or what comes next. */
+  goal: string;
+  onProgress: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset, goal, onProgress }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
+  // Low screens: leave out what is only nice to have, so that the title and START always fit.
+  const { width, height } = useWindowDimensions();
+  const low = height < 640 || (!!lastResult && height < 780);
+  const veryLow = height < 520;
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, low && width < 560 && { paddingTop: topInset + 64 }]}>
       <Pressable
         onPress={onSettings}
         hitSlop={8}
@@ -62,12 +70,14 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         <View style={styles.avatar}>{ready && <CharacterSprite dress={dress} size={76} />}</View>
         {name !== '' && <Text allowFontScaling={false} numberOfLines={1} style={styles.playerName}>{name}</Text>}
       </Pressable>
-      <Text style={styles.logoEmoji}>💥</Text>
-      <Text style={styles.title}>BOMB DUEL</Text>
-      <Text style={styles.arabicTitle}>حرب القنابل</Text>
+      {!low && <Text style={styles.logoEmoji}>💥</Text>}
+      <View style={[styles.titles, veryLow && styles.titlesLow]}>
+        <Text style={styles.title}>BOMB DUEL</Text>
+        <Text style={styles.arabicTitle}>حرب القنابل</Text>
+      </View>
 
       {lastResult && (
-        <View style={[styles.resultBanner, lastResult.won ? styles.resultWon : styles.resultLost]}>
+        <View style={[styles.resultBanner, veryLow && styles.resultLow, lastResult.won ? styles.resultWon : styles.resultLost]}>
           <Text style={styles.resultEmoji}>{lastResult.won ? '🏆' : '💀'}</Text>
           <View>
             <Text style={styles.resultText}>{lastResult.won ? 'YOU WON THE MATCH!' : 'YOU LOST THE MATCH'}</Text>
@@ -78,15 +88,24 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         </View>
       )}
 
-      <View style={styles.statsRow}>
-        <StatBox emoji="🏆" value={stats.matchesWon} label="WON" color="#10b981" />
-        <StatBox emoji="💀" value={stats.matchesLost} label="LOST" color="#ff4444" />
-        <StatBox emoji="🎯" value={`${winRate}%`} label="WIN RATE" color="#00d4ff" />
-      </View>
+      {!(low && lastResult) && <View style={[styles.statsRow, veryLow && styles.tight]}>
+        <StatBox emoji="🏆" value={stats.matchesWon} label="WON" color="#10b981" low={veryLow} />
+        <StatBox emoji="💀" value={stats.matchesLost} label="LOST" color="#ff4444" low={veryLow} />
+        <StatBox emoji="🎯" value={`${winRate}%`} label="WIN RATE" color="#00d4ff" low={veryLow} />
+      </View>}
 
-      <View style={styles.levelRow}>
-        <LevelBar progression={progression} color="#ff9933" />
-      </View>
+      <Pressable
+        onPress={onProgress}
+        accessibilityRole="button"
+        accessibilityLabel="My progress"
+        style={({ pressed }) => [styles.progress, veryLow && styles.tight, pressed && { opacity: 0.6 }]}
+      >
+        <View style={styles.levelRow}><LevelBar progression={progression} color="#ff9933" /></View>
+        <View style={styles.goalRow}>
+          <Text allowFontScaling={false} numberOfLines={1} style={styles.goal}>{goal}</Text>
+          <Text allowFontScaling={false} style={styles.goalMore}>›</Text>
+        </View>
+      </Pressable>
 
       <Pressable
         onPress={onStart}
@@ -96,8 +115,8 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         <Text style={styles.startBtnText}>{ready ? '▶  START' : 'LOADING…'}</Text>
       </Pressable>
 
-      <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>
-      {isComputer && (
+      {!veryLow && <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>}
+      {isComputer && !low && (
         <Text style={styles.keysText}>
           Move: arrows or WASD   ·   Bomb: Space   ·   Remote: Shift   ·   Pause: Esc   ·   Sound: M{'\n'}Enter begins the match
         </Text>
@@ -106,11 +125,11 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
   );
 };
 
-const StatBox: React.FC<{ emoji: string; value: string | number; label: string; color: string }> = ({
-  emoji, value, label, color,
+const StatBox: React.FC<{ emoji: string; value: string | number; label: string; color: string; low: boolean }> = ({
+  emoji, value, label, color, low,
 }) => (
-  <View style={[styles.statBox, { borderColor: `${color}55` }]}>
-    <Text style={styles.statEmoji}>{emoji}</Text>
+  <View style={[styles.statBox, low && styles.statLow, { borderColor: `${color}55` }]}>
+    {!low && <Text style={styles.statEmoji}>{emoji}</Text>}
     <Text style={[styles.statValue, { color }]}>{value}</Text>
     <Text style={styles.statLabel}>{label}</Text>
   </View>
@@ -145,7 +164,12 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 16,
   },
-  arabicTitle: { color: '#ffb454', fontSize: 24, fontWeight: '800', marginBottom: 20 },
+  arabicTitle: { color: '#ffb454', fontSize: 24, fontWeight: '800' },
+  titles: { alignItems: 'center', marginBottom: 20 },
+  titlesLow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, marginBottom: 10 },
+  tight: { marginBottom: 10 },
+  statLow: { paddingVertical: 5 },
+  resultLow: { paddingVertical: 6, paddingHorizontal: 14, marginBottom: 10 },
   resultBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -166,7 +190,14 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 18,
   },
-  levelRow: { flexDirection: 'row', width: 280, marginBottom: 26 },
+  progress: {
+    width: 300, gap: 6, marginBottom: 20, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1.5, borderColor: 'rgba(255,153,51,0.4)',
+  },
+  levelRow: { flexDirection: 'row' },
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  goal: { flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  goalMore: { color: '#ff9933', fontSize: 20, fontWeight: '900', lineHeight: 20 },
   statBox: {
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.05)',

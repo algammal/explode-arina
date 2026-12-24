@@ -14,6 +14,7 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     page.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
     await page.addInitScript(() => {
+      localStorage.setItem('bomb-duel:progress', '{"level":10,"xp":0}');
       const assign = Object.assign;
       Object.assign = function (target, ...from) {
         if (from[0]?.arena && 'screenShake' in from[0]) window.game = target;

@@ -113,12 +113,12 @@ try {
 
   // XP survives a refresh; two messages at once are both readable.
   page = await match(390, 664);
-  await page.evaluate(() => { game.progression.xp = 85; });
+  await page.evaluate(() => { game.progression.xp = 685; });
   await give(page, 'SPEED');
   await page.waitForFunction(() => /Speed Up![\s\S]*Level Up!/.test(document.body.innerText));
   await page.reload();
   await page.getByText('LV 2').waitFor();
-  assert.match(await text(page), /5 \/ 150 XP/);
+  assert.match(await text(page), /5 \/ 1400 XP/);
   await page.context().close();
   console.log('ok: XP survives a refresh, both messages show');
 

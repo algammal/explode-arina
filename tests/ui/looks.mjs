@@ -14,6 +14,7 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     page.on('response', r => r.status() >= 400 && errors.push(r.url()));
     await page.addInitScript(() => {
+      localStorage.setItem('bomb-duel:progress', '{"level":20,"xp":0}');
       const assign = Object.assign;
       Object.assign = function (target, ...from) {
         if (from[0]?.arena && 'screenShake' in from[0]) window.game = target;
@@ -26,13 +27,13 @@ try {
     await start.waitFor();
     await shot('home');
 
-    for (const look of ['Grass', 'Sand']) {
+    for (const look of ['Grass', 'Sand', 'Cyber City', 'Volcanic Arena']) {
       await page.getByRole('button', { name: 'Settings' }).click();
       await page.getByRole('tab', { name: 'Arena' }).click();
       const card = page.getByRole('radio', { name: look });
       await card.click();
       assert.equal(await card.getAttribute('aria-checked'), 'true');
-      assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
+      assert.equal(await page.getByRole('radio', { checked: true }).count(), 2, 'one arena and one bomb');
       const done = page.getByRole('button', { name: 'DONE' });
       const box = await done.boundingBox();
       assert.ok(box.y >= 0 && box.y + box.height <= height, `${name}: DONE is off screen`);
@@ -44,9 +45,9 @@ try {
       await page.reload(); // the choice is kept
       await start.click();
       await page.waitForFunction(() => window.game?.status === 'PLAYING', null, { timeout: 9000 });
-      const other = look === 'Grass' ? 'sand' : 'grass';
-      const boardFloor = await page.evaluate(w => [...document.querySelectorAll('img')].filter(i => i.src.includes(`floor-${w}`)).length, look.toLowerCase());
-      const otherFloor = await page.evaluate(w => [...document.querySelectorAll('img')].filter(i => i.src.includes(`floor-${w}`)).length, other);
+      const key = { 'Cyber City': 'cyber', 'Volcanic Arena': 'volcano' }[look] ?? look.toLowerCase();
+      const boardFloor = await page.evaluate(w => [...document.querySelectorAll('img')].filter(i => i.src.includes(`floor-${w}`)).length, key);
+      const otherFloor = await page.evaluate(w => [...document.querySelectorAll('img')].filter(i => /floor-/.test(i.src) && !i.src.includes(`floor-${w}`)).length, key);
       assert.ok(boardFloor > otherFloor, `${name}: the board must use ${look}: ${await floors(page)}`);
       if (process.env.SHOTS) {
         // A busy moment, for looking at.
@@ -68,7 +69,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('ok: both looks can be chosen, are used and are kept');
+  console.log('ok: all looks can be chosen, are used and are kept');
 } finally {
   await browser.close();
   site.close();

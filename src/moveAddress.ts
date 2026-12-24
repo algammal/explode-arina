@@ -23,8 +23,10 @@ export function moveAddress(): boolean {
       const saved = JSON.parse(decodeURIComponent(location.hash.slice(MARK.length)));
       history.replaceState(null, '', location.pathname);
       // Never over a game already started here. The loaders check every value.
-      if (NAMES.every(n => localStorage.getItem(`bomb-duel:${n}`) === null)) {
-        for (const n of NAMES) if (typeof saved[n] === 'string') localStorage.setItem(`bomb-duel:${n}`, saved[n]);
+      const all = NAMES.filter(n => typeof saved[n] === 'string');
+      if (all.length && NAMES.every(n => localStorage.getItem(`bomb-duel:${n}`) === null)) {
+        for (const n of all) localStorage.setItem(`bomb-duel:${n}`, saved[n]);
+        localStorage.removeItem('bomb-duel:career'); // made for a new player; made again for this one
       }
     }
   } catch {

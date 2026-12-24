@@ -55,8 +55,8 @@ export const ARENAS: ArenaData[] = [
     name: 'Cyber City',
     description: 'Neon-lit futuristic arena pulsing with electric energy.',
     emoji: '🌆',
-    unlocked: true,
-    levelRequired: 1,
+    unlocked: false,
+    levelRequired: 4,
     blockDensity: 0.5,
     safeRadius: 2,
     theme: {
@@ -78,7 +78,7 @@ export const ARENAS: ArenaData[] = [
     description: 'A scorching battlefield forged in fire and molten rock.',
     emoji: '🌋',
     unlocked: false,
-    levelRequired: 4,
+    levelRequired: 8,
     blockDensity: 0.4,
     safeRadius: 2,
     theme: {
@@ -91,7 +91,7 @@ export const ARENAS: ArenaData[] = [
       block: '#7a2e00',
       blockHighlight: '#b85000',
       blockShadow: '#3d1500',
-      ambientGlow: '#ff4400',
+      ambientGlow: '#ffb02e',
     },
   },
 ];

@@ -37,15 +37,9 @@ export const XP_AWARDS = {
 } as const;
 
 // ─── XP per level (index = level, value = xp needed TO REACH next level) ─────
+// A game gives about 550 XP: level 2 after a game or two, 10 after about 60 games, 20 after about 200.
 export const XP_CURVE = [
-  100,  // level 1 → 2
-  150,  // level 2 → 3
-  225,  // level 3 → 4
-  338,  // level 4 → 5
-  507,  // level 5 → 6
-  760,  // level 6 → 7
-  1140, // level 7 → 8
-  1710, // level 8 → 9
-  2565, // level 9 → 10
-  9999, // level 10 cap
+  700, 1400, 2100, 2800, 3500, 4200, 4900, 5600, 6300,             // level 1 → 10
+  6600, 6900, 7200, 7500, 7800, 8100, 8400, 8700, 9000, 9300,      // level 10 → 20
+  9999, // level 20 cap
 ] as const;

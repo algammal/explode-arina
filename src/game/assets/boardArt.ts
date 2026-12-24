@@ -1,29 +1,75 @@
 // Pictures of the board, drawn by `npm run art`. Metro needs every require written out.
 import { PickupType } from '../types';
 import { HATS } from './characterSprites';
-import { LookId } from '../engine/Settings';
+import { BombSkin, LookId } from '../engine/Settings';
 
-export const WALL: number = require('../../../assets/art/wall.webp');
-export const CRATE: number = require('../../../assets/art/crate.webp');
+const WALL: number = require('../../../assets/art/wall.webp');
+const CRATE: number = require('../../../assets/art/crate.webp');
 export const SHADOW: number = require('../../../assets/art/shadow.webp');
 
-export const LOOKS: Record<LookId, { name: string; floor: number; preview: number }> = {
+export interface Look { name: string; arena: string; floor: number; preview: number; wall: number; crate: number }
+export const LOOKS: Record<LookId, Look> = {
   sand: {
     name: 'Sand',
+    arena: 'ancient-temple',
     floor: require('../../../assets/art/floor-sand.webp'),
     preview: require('../../../assets/art/preview-sand.webp'),
+    wall: WALL,
+    crate: CRATE,
   },
   grass: {
     name: 'Grass',
+    arena: 'ancient-temple',
     floor: require('../../../assets/art/floor-grass.webp'),
     preview: require('../../../assets/art/preview-grass.webp'),
+    wall: WALL,
+    crate: CRATE,
+  },
+  cyber: {
+    name: 'Cyber City',
+    arena: 'cyber-city',
+    floor: require('../../../assets/art/floor-cyber.webp'),
+    preview: require('../../../assets/art/preview-cyber.webp'),
+    wall: require('../../../assets/art/wall-cyber.webp'),
+    crate: require('../../../assets/art/crate-cyber.webp'),
+  },
+  volcano: {
+    name: 'Volcanic Arena',
+    arena: 'volcanic-arena',
+    floor: require('../../../assets/art/floor-volcano.webp'),
+    preview: require('../../../assets/art/preview-volcano.webp'),
+    wall: require('../../../assets/art/wall-volcano.webp'),
+    crate: require('../../../assets/art/crate-volcano.webp'),
   },
 };
 
-export const BOMBS = {
-  calm: require('../../../assets/art/bomb-calm.webp') as number,
-  warm: require('../../../assets/art/bomb-warm.webp') as number,
-  hot: require('../../../assets/art/bomb-hot.webp') as number,
+export interface BombArt { calm: number; warm: number; hot: number }
+export const BOMBS: Record<BombSkin, BombArt> = {
+  classic: {
+    calm: require('../../../assets/art/bomb-calm.webp'),
+    warm: require('../../../assets/art/bomb-warm.webp'),
+    hot: require('../../../assets/art/bomb-hot.webp'),
+  },
+  ice: {
+    calm: require('../../../assets/art/bomb-ice-calm.webp'),
+    warm: require('../../../assets/art/bomb-ice-warm.webp'),
+    hot: require('../../../assets/art/bomb-ice-hot.webp'),
+  },
+  gold: {
+    calm: require('../../../assets/art/bomb-gold-calm.webp'),
+    warm: require('../../../assets/art/bomb-gold-warm.webp'),
+    hot: require('../../../assets/art/bomb-gold-hot.webp'),
+  },
+  neon: {
+    calm: require('../../../assets/art/bomb-neon-calm.webp'),
+    warm: require('../../../assets/art/bomb-neon-warm.webp'),
+    hot: require('../../../assets/art/bomb-neon-hot.webp'),
+  },
+  rainbow: {
+    calm: require('../../../assets/art/bomb-rainbow-calm.webp'),
+    warm: require('../../../assets/art/bomb-rainbow-warm.webp'),
+    hot: require('../../../assets/art/bomb-rainbow-hot.webp'),
+  },
 };
 
 export const PICKUPS: Record<PickupType, number> = {
@@ -54,7 +100,10 @@ export const FIRE: number[] = [
   require('../../../assets/art/fire-15.webp'),
 ];
 
-export const ALL_ART: number[] = [
-  WALL, CRATE, SHADOW, ...Object.values(HATS), ...Object.values(BOMBS), ...Object.values(PICKUPS), ...FIRE,
-  ...Object.values(LOOKS).flatMap(l => [l.floor, l.preview]),
+/** What every match and the settings panel need. */
+const COMMON: number[] = [
+  WALL, CRATE, SHADOW, ...Object.values(HATS), ...Object.values(BOMBS.classic), ...Object.values(PICKUPS), ...FIRE,
+  LOOKS.sand.floor, LOOKS.grass.floor, ...Object.values(LOOKS).map(l => l.preview), ...Object.values(BOMBS).map(b => b.calm),
 ];
+export const boardPictures = (look: LookId, bomb: BombSkin): number[] =>
+  [...new Set([...COMMON, LOOKS[look].floor, LOOKS[look].wall, LOOKS[look].crate, ...Object.values(BOMBS[bomb])])];

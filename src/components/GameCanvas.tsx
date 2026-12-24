@@ -17,8 +17,8 @@ import { HUD } from './HUD';
 import { gameNow, isPaused } from '../game/engine/clock';
 import { BoardLayout } from './boardLayout';
 import { saveProgress } from '../game/engine/Progress';
-import { LookId } from '../game/engine/Settings';
-import { BOMBS, CRATE, FIRE, LOOKS, PICKUPS, SHADOW, WALL } from '../game/assets/boardArt';
+import { BombSkin, LookId } from '../game/engine/Settings';
+import { BombArt, BOMBS, FIRE, LOOKS, PICKUPS, SHADOW } from '../game/assets/boardArt';
 import { MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
@@ -35,8 +35,10 @@ const SHOW_ENDING_MS = 650;
 
 interface Props {
   characterId: string;
-  arenaId: string;
   look: LookId;
+  bomb: BombSkin;
+  /** The challenge to do now, shown during the countdown. */
+  challenge: string | null;
   playerDress: Dress;
   enemyDress: Dress;
   matchProgress: MatchProgress;
@@ -46,7 +48,8 @@ interface Props {
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin, challenge, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+  const arenaId = LOOKS[look].arena;
   // Build the new game before the first draw, so the previous one never flashes up.
   useState(() => resetGameState(characterId, arenaId));
 
@@ -175,7 +178,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
         {/* Row by row, so each shadow falls on the floor but not on the next wall */}
         {gameState.arena.map((row, y) => row.map((cell, x) =>
           cell === CellType.EMPTY ? null : (
-            <Tile key={`${x}-${y}`} source={cell === CellType.WALL ? WALL : CRATE} x={x} y={y} cellSize={cellSize} />
+            <Tile key={`${x}-${y}`} source={cell === CellType.WALL ? LOOKS[look].wall : LOOKS[look].crate} x={x} y={y} cellSize={cellSize} />
           )))}
 
         {/* Pickups */}
@@ -188,6 +191,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
           <BombView
             key={bomb.id}
             bomb={bomb}
+            art={BOMBS[bomb.owner === 'player' ? bombSkin : 'classic']}
             cellSize={cellSize}
             now={now}
           />
@@ -218,8 +222,15 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
             <Text style={[styles.countdownText, { color: arenaTheme.ambientGlow }]}>
               {gameState.countdown > 0 ? gameState.countdown : 'FIGHT!'}
             </Text>
+            {challenge && <Text style={styles.challenge}>🎯 {challenge}</Text>}
           </View>
         )}
+
+        {/* A new player must see at once who is who */}
+        {(status === 'COUNTDOWN' || (status === 'PLAYING' && gameState.tally.ms < 1500)) && (
+          <Marker label="YOU" color="#ffe14a" at={gameState.player.position} cellSize={cellSize} below />
+        )}
+        {status === 'COUNTDOWN' && gameState.enemies.map(e => <Marker key={e.id} label="ENEMY" color="#ff6b81" at={e.position} cellSize={cellSize} />)}
 
         {/* Game-end overlay — brief feedback before the next game (or round result) loads */}
         {showEnding && (
@@ -241,10 +252,19 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-const BombView: React.FC<{ bomb: Bomb; cellSize: number; now: number }> = ({ bomb, cellSize, now }) => {
+/** A name with an arrow, above or below a character. */
+const Marker: React.FC<{ label: string; color: string; at: { x: number; y: number }; cellSize: number; below?: boolean }> = ({ label, color, at, cellSize, below }) => (
+  <View pointerEvents="none" style={[styles.marker, { width: cellSize * 3, left: (at.x - 1) * cellSize, top: (at.y + (below ? 1 : -1.75)) * cellSize }]}>
+    {below && <Text allowFontScaling={false} style={[styles.markerArrow, { color }]}>{'▲\uFE0E'}</Text>}
+    <Text allowFontScaling={false} style={[styles.markerText, { backgroundColor: color }]}>{label}</Text>
+    {!below && <Text allowFontScaling={false} style={[styles.markerArrow, { color }]}>{'▼\uFE0E'}</Text>}
+  </View>
+);
+
+const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: number }> = ({ bomb, art, cellSize, now }) => {
   const placedAt = useRef(now).current;
   const left = bomb.timer / CONFIG.BOMB_TIMER;
-  const picture = left < 0.33 ? BOMBS.hot : left < 0.66 ? BOMBS.warm : BOMBS.calm;
+  const picture = left < 0.33 ? art.hot : left < 0.66 ? art.warm : art.calm;
   const spark = cellSize * (0.2 + 0.07 * Math.sin(now / 45));
   return (
     <View
@@ -354,6 +374,10 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 4 },
     textShadowRadius: 12,
   },
+  challenge: { color: '#fff', fontSize: 16, fontWeight: '800', textAlign: 'center', paddingHorizontal: 20, lineHeight: 22 },
+  marker: { position: 'absolute', alignItems: 'center', zIndex: 210 },
+  markerArrow: { fontSize: 14, lineHeight: 15 },
+  markerText: { color: '#1d1a33', fontSize: 12, fontWeight: '900', letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
   notifContainer: {
     position: 'absolute',
     top: '20%',

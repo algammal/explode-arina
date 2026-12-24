@@ -28,9 +28,9 @@ export interface SpriteAnimation {
 
 export type CharacterSpriteKey = keyof typeof SHEETS;
 export const CHARACTER_KEYS = ['ninja', 'knight', 'witch', 'alchemist', 'rogue', 'boss'] as const satisfies readonly CharacterSpriteKey[];
-export const OUTFIT_IDS = ['classic', 'ruby', 'ocean', 'gold'] as const;
-export const HAT_IDS = ['none', 'crown', 'party', 'halo', 'bow'] as const;
-export const BORDER_IDS = ['none', 'white', 'gold', 'red', 'blue'] as const;
+export const OUTFIT_IDS = ['classic', 'ruby', 'ocean', 'gold', 'snow', 'shadow', 'lime'] as const;
+export const HAT_IDS = ['none', 'crown', 'party', 'halo', 'bow', 'tophat', 'horns', 'flower', 'star'] as const;
+export const BORDER_IDS = ['none', 'white', 'gold', 'red', 'blue', 'purple', 'green', 'rainbow'] as const;
 export type HatId = (typeof HAT_IDS)[number];
 
 /** Everything about how one character is dressed. */
@@ -47,6 +47,10 @@ export const HATS: Record<Exclude<HatId, 'none'>, number> = {
   party: require('../../../assets/art/hat-party.webp'),
   halo: require('../../../assets/art/hat-halo.webp'),
   bow: require('../../../assets/art/hat-bow.webp'),
+  tophat: require('../../../assets/art/hat-tophat.webp'),
+  horns: require('../../../assets/art/hat-horns.webp'),
+  flower: require('../../../assets/art/hat-flower.webp'),
+  star: require('../../../assets/art/hat-star.webp'),
 };
 
 type Pose = keyof (typeof SHEETS)['ninja']['data'];

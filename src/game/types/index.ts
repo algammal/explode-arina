@@ -114,6 +114,15 @@ export interface ProgressionState {
   xpEarnedThisMatch: number;
 }
 
+/** What the player did in this game, for challenges and trophies. */
+export interface Tally {
+  crates: number;
+  pickups: number;
+  bombs: number;
+  hits: number;
+  ms: number;
+}
+
 // ─── Root game state ──────────────────────────────────────────────────────────
 
 export type GameStatus = 'PLAYING' | 'GAME_OVER' | 'VICTORY' | 'COUNTDOWN';
@@ -133,6 +142,7 @@ export interface GameState {
   endCause: BlastCause | null; // the blast behind the last knock-out
   lastPickup: { type: PickupType; id: string } | null; // last one the player collected
   screenShake: number;    // ms remaining
+  tally: Tally;
 }
 
 // ─── Gift box (architecture placeholder for future shop) ─────────────────────

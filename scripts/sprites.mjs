@@ -27,8 +27,15 @@ const CHARACTERS = {
   boss: { from: 155, to: 190, minSaturation: 0.4, outfits: { ruby: { hue: 352, light: 1.1 }, ocean: { hue: 212, light: 1.25 }, gold: { hue: 44, light: 1.35 } } },
   witch: { from: 225, to: 345, minSaturation: 0.05, outfits: { ruby: { hue: 352, rich: 0.35, light: 1.35 }, ocean: { hue: 212, rich: 0.35, light: 1.45 }, gold: { hue: 40, rich: 0.4, light: 1.6 } } },
 };
+// Outfits to unlock. No colour of their own, or one nobody wears yet, so they suit everyone.
+for (const cloth of Object.values(CHARACTERS)) {
+  const light = cloth.outfits.gold.light ?? 1;
+  Object.assign(cloth.outfits, { snow: { hue: 210, rich: -0.85, light: light * 1.35 }, shadow: { hue: 255, rich: -0.6, light: 0.5 }, lime: { hue: 82, rich: cloth.outfits.gold.rich, light } });
+}
 const BORDER = 3; // in small-frame pixels
-const BORDERS = { white: [255, 255, 255], gold: [255, 200, 40], red: [255, 60, 60], blue: [70, 160, 255] };
+const BORDERS = { white: [255, 255, 255], gold: [255, 200, 40], red: [255, 60, 60], blue: [70, 160, 255], purple: [190, 90, 255], green: [70, 255, 140], rainbow: null };
+/** Every colour, once around the character. */
+const rainbow = i => { const turn = (Math.atan2(Math.floor(i / FRAME) - 95, i % FRAME - 96) / Math.PI + 1) * 3; return [5, 3, 1].map(n => { const k = (n + turn) % 6; return Math.round(255 * (1 - 0.75 * Math.max(0, Math.min(k, 4 - k, 1)))); }); };
 
 const at = (x, y) => (y * FRAME + x) * 4;
 
@@ -69,7 +76,7 @@ function dye(data, { from, to, minSaturation }, { hue, rich = 0, light = 1 }) {
     if (!d) continue;
     const h = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
     if ((from <= to ? h < from || h > to : h < from && h > to) || d / max < minSaturation) continue;
-    const s = Math.min(1, d / max + rich), v = Math.min(1, max * light);
+    const s = Math.max(0, Math.min(1, d / max + rich)), v = Math.min(1, max * light);
     const f = n => { const k = (n + hue / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); };
     out[i] = f(5); out[i + 1] = f(3); out[i + 2] = f(1);
   }
@@ -127,7 +134,7 @@ for (const [character, cloth] of Object.entries(CHARACTERS)) {
     for (const [border, rgb] of Object.entries(BORDERS)) {
       await save(`border-${border}`, edges.map(edge => {
         const out = Buffer.alloc(FRAME * FRAME * 4);
-        edge.forEach((alpha, i) => { out[i * 4] = rgb[0]; out[i * 4 + 1] = rgb[1]; out[i * 4 + 2] = rgb[2]; out[i * 4 + 3] = alpha; });
+        edge.forEach((alpha, i) => { const [r, g, b] = rgb ?? rainbow(i); out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = alpha; });
         return out;
       }), 60);
     }

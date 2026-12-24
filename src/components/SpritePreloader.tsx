@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Image, View } from 'react-native';
-import { ALL_ART } from '../game/assets/boardArt';
+import { boardPictures } from '../game/assets/boardArt';
 import { Dress, picturesOf } from '../game/assets/characterSprites';
+import { BombSkin, LookId } from '../game/engine/Settings';
 
 // Never keep the player waiting forever for a picture that does not arrive. Counted from the last
 // one that did: starting while others still load would leave the characters waiting behind them.
@@ -10,6 +11,8 @@ const GIVE_UP_MS = 10_000;
 interface Props {
   /** The characters of the next match. */
   dresses: Dress[];
+  look: LookId;
+  bomb: BombSkin;
   /** Called with false while pictures are on their way, and true once they are all here. */
   onReady: (ready: boolean) => void;
 }
@@ -18,9 +21,9 @@ interface Props {
  * Loads every picture of the next match while the home screen shows.
  * Keep it mounted: the images then stay in memory between matches.
  */
-export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, onReady }) => {
+export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, look, bomb, onReady }) => {
   const settled = useRef(new Set<number>());
-  const pictures = [...new Set([...dresses.flatMap(picturesOf), ...ALL_ART])];
+  const pictures = [...new Set([...dresses.flatMap(picturesOf), ...boardPictures(look, bomb)])];
   const wanted = useRef(pictures);
   wanted.current = pictures;
   const key = pictures.join();

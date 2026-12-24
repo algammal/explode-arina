@@ -33,7 +33,7 @@ function interpolate(
 
 // ─── Progression helper ───────────────────────────────────────────────────────
 
-function awardXP(amount: number) {
+export function awardXP(amount: number) {
   const prog = gameState.progression;
   prog.xp += amount;
   prog.xpEarnedThisMatch += amount;
@@ -75,6 +75,7 @@ function applyPickup(pickup: Pickup) {
     case 'SPEED':        p.speed = Math.min(p.speed + 0.8, CONFIG.MAX_SPEED); break;
     case 'EXTRA_BOMB':   p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS); break;
   }
+  gameState.tally.pickups++;
   awardXP(XP_AWARDS.COLLECT_PICKUP);
 }
 
@@ -134,7 +135,7 @@ function explodeBomb(bomb: Bomb, setOffBy?: Bomb['owner']) {
         gameState.arena[ey][ex] = CellType.EMPTY;
         addExp(ex, ey);
         maybeSpawnPickup(ex, ey);
-        if (bomb.owner === 'player') awardXP(XP_AWARDS.DESTROY_BLOCK);
+        if (bomb.owner === 'player') { gameState.tally.crates++; awardXP(XP_AWARDS.DESTROY_BLOCK); }
         break;
       }
       // Chain reaction
@@ -178,6 +179,7 @@ export function update(dtMs: number) {
   const cappedDtMs = Math.min(dtMs, 100);
   const dt = cappedDtMs / 1000;
   const now = gameNow();
+  gameState.tally.ms += cappedDtMs;
 
   if (gameState.screenShake > 0) {
     gameState.screenShake = Math.max(0, gameState.screenShake - cappedDtMs);
@@ -238,6 +240,7 @@ export function update(dtMs: number) {
         controlled: player.hasBombControl,
       });
       player.activeBombs++;
+      gameState.tally.bombs++;
       player.animState = 'place_bomb';
     }
     inputState.wantsToPlaceBomb = false;
@@ -271,6 +274,7 @@ export function update(dtMs: number) {
     const hit = gameState.explosions.find(e => e.position.x === px && e.position.y === py);
     if (hit) {
       player.health--;
+      gameState.tally.hits++;
       player.damageFlashUntil = now + CONFIG.INVULNERABILITY_MS;
       player.invulnerableUntil = now + CONFIG.INVULNERABILITY_MS;
       player.animState = 'damage';

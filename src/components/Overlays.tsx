@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ProgressionState } from '../game/types';
 import { playSound } from '../audio/player';
+import { Unlock } from '../game/config/unlocks';
+import { Trophy } from '../game/config/goals';
 import { LevelBar } from './LevelBar';
+import { UnlockIcon } from './UnlockIcon';
 import { Insets, useSafeInsets } from './useSafeInsets';
 
 export interface GameResult {
@@ -14,6 +17,12 @@ export interface GameResult {
   /** What Continue leads to, e.g. "Round 1 · Game 2". */
   next: string;
   score: string;
+  /** The challenge this game finished, with its reward. */
+  challenge: { text: string; xp: number } | null;
+  /** The new level, when this game reached one. */
+  level: number | null;
+  unlocks: Unlock[];
+  trophies: Trophy[];
 }
 
 /** Dark all over the screen, with the card itself clear of the notch and the home bar. */
@@ -64,19 +73,43 @@ export const ResultOverlay: React.FC<{
   const title = result.matchWon === null
     ? (result.won ? 'GAME WON!' : 'GAME LOST')
     : (result.matchWon ? 'MATCH WON!' : 'MATCH LOST');
+  const { height } = useWindowDimensions();
+  const insets = useSafeInsets();
+  const { challenge, level, unlocks, trophies } = result;
+  const low = height < 420;
+  const rewards = challenge || level || unlocks.length + trophies.length > 0;
   return (
-    <Dim>
-      <Text style={overlayStyles.emoji}>{result.won ? '🏆' : '💀'}</Text>
-      <Text style={[overlayStyles.title, { color }]}>{title}</Text>
-      <Text style={overlayStyles.reason}>{result.reason}</Text>
-      <Text style={overlayStyles.score}>{result.score}</Text>
-      <Text style={overlayStyles.xp}>+{result.xpEarned} XP</Text>
-      <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" /></View>
-      <BigButton label="CONTINUE" onPress={onContinue} />
-      <Text style={overlayStyles.small}>{result.next}</Text>
-    </Dim>
+    <View style={[overlayStyles.dim, clearOf(insets, 10)]}>
+      <View style={[overlayStyles.card, low && overlayStyles.cardLow, { maxHeight: height - 20 - insets.top - insets.bottom }]}>
+        {/* Continue stays in sight, however much there is to celebrate */}
+        <ScrollView style={overlayStyles.scroll} contentContainerStyle={overlayStyles.scrolled}>
+          {!rewards && height > 420 && <Text style={overlayStyles.emoji}>{result.won ? '🏆' : '💀'}</Text>}
+          <Text style={[overlayStyles.title, low && { fontSize: 24 }, { color }]}>{title}</Text>
+          <Text style={overlayStyles.reason}>{result.reason}</Text>
+          {!(low && rewards) && <Text style={overlayStyles.score}>{result.score}</Text>}
+          {level !== null && <Reward icon="⬆️" small="LEVEL UP" text={`You are level ${level}`} />}
+          {unlocks.map(u => <Reward key={u.level} icon={<UnlockIcon unlock={u} size={34} />} small="NEW" text={u.name} />)}
+          {challenge && <Reward icon="🎯" small={`CHALLENGE DONE  ·  +${challenge.xp} XP`} text={challenge.text} />}
+          {trophies.map(t => <Reward key={t.id} icon={t.icon} small="TROPHY" text={t.name} />)}
+          <Text style={overlayStyles.xp}>+{result.xpEarned} XP this game</Text>
+          <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" /></View>
+        </ScrollView>
+        <BigButton label="CONTINUE" onPress={onContinue} />
+        {!low && <Text style={overlayStyles.small}>{result.next}</Text>}
+      </View>
+    </View>
   );
 };
+
+const Reward: React.FC<{ icon: React.ReactNode; small: string; text: string }> = ({ icon, small, text }) => (
+  <View style={overlayStyles.reward}>
+    {typeof icon === 'string' ? <Text allowFontScaling={false} style={overlayStyles.rewardIcon}>{icon}</Text> : icon}
+    <View style={{ flex: 1 }}>
+      <Text style={overlayStyles.rewardSmall}>{small}</Text>
+      <Text style={overlayStyles.rewardText}>{text}</Text>
+    </View>
+  </View>
+);
 
 export const overlayStyles = StyleSheet.create({
   dim: {
@@ -87,10 +120,20 @@ export const overlayStyles = StyleSheet.create({
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 12, padding: 22, borderRadius: 22,
     backgroundColor: '#1d1a33', borderWidth: 2, borderColor: 'rgba(255,255,255,0.14)',
   },
+  cardLow: { maxWidth: 480, paddingVertical: 12, gap: 8 },
   emoji: { fontSize: 44 },
   title: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: 1, textAlign: 'center' },
   reason: { color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center', lineHeight: 25 },
   score: { color: 'rgba(255,255,255,0.75)', fontSize: 16, fontWeight: '700' },
+  scroll: { width: '100%', flexGrow: 0, flexShrink: 1 },
+  scrolled: { alignItems: 'center', gap: 10 },
+  reward: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12,
+    backgroundColor: 'rgba(255,153,51,0.16)', borderWidth: 1.5, borderColor: 'rgba(255,153,51,0.6)',
+  },
+  rewardIcon: { fontSize: 24, width: 34, textAlign: 'center' },
+  rewardSmall: { color: '#ffcf8f', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, lineHeight: 15 },
+  rewardText: { color: '#fff', fontSize: 16, fontWeight: '800', lineHeight: 21 },
   xp: { color: '#ffb45c', fontSize: 20, fontWeight: '900' },
   level: { flexDirection: 'row', width: '100%' },
   button: {

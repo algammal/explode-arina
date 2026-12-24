@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   AppState, BackHandler, Platform, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, useWindowDimensions, View,
@@ -24,6 +24,11 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings, VOLUMES } from 
 import { playSound, prepareSounds, setVolume } from './src/audio/player';
 import { plainDress } from './src/game/assets/characterSprites';
 import { PLAYABLE } from './src/game/config/characters';
+import { ProgressPanel } from './src/components/ProgressPanel';
+import { allowed, lockedUntil, UNLOCKS } from './src/game/config/unlocks';
+import { CHALLENGES, challengeXp, TROPHIES } from './src/game/config/goals';
+import { awardTrophies, Career, currentChallenge, loadCareer, recordGame, saveCareer } from './src/game/engine/Career';
+import { awardXP } from './src/game/engine/GameLoop';
 import { SettingsPanel, SettingsTab } from './src/components/SettingsPanel';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
@@ -48,30 +53,46 @@ export default function App() {
   const [ended, setEnded] = useState<{ result: GameResult; after: MatchProgress } | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null); // null until read
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null); // null = closed
-  const settingsOpen = settingsTab !== null;
+  const [progressOpen, setProgressOpen] = useState(false);
+  const panelOpen = settingsTab !== null || progressOpen;
+  const [career, setCareer] = useState<Career | null>(null); // null until read
+  // The end of a game is reported by a timer that was started long before, so it reads this.
+  const latestCareer = useRef<Career | null>(null);
+  latestCareer.current = career;
+  const matchHits = useRef(0);
   const { width, height } = useWindowDimensions();
   const insets = useSafeInsets();
   const layout = boardLayout(width - insets.left - insets.right, height - insets.top - insets.bottom, TOP_INSET, isComputer);
 
   const [spritesReady, setSpritesReady] = useState(false);
-  const { look, name, dress, sound } = settings ?? DEFAULT_SETTINGS;
+  const rank = useMemo(() => ({ level: progression.level, veteran: career?.veteran ?? false }), [progression.level, career?.veteran]);
+  // What was saved, minus anything this player has not unlocked.
+  const mine = useMemo(() => (settings && career ? allowed(settings, DEFAULT_SETTINGS, rank) : null), [settings, career !== null, rank]);
+  const { look, bomb, name, dress, sound } = mine ?? DEFAULT_SETTINGS;
   // The enemy is the witch, or the ninja for a player who is the witch, in its own colours.
   const enemyDress = useMemo(() => plainDress(dress.character === 'witch' ? 'ninja' : 'witch'), [dress.character]);
   const dresses = useMemo(() => [dress, enemyDress], [dress, enemyDress]);
 
   useEffect(() => {
     prepareSounds();
-    loadStats().then(setStats);
     loadSettings().then(setSettings);
-    loadProgress().then(saved => {
-      if (!saved) return;
-      gameState.progression = saved;
-      setProgression(saved);
-    });
+    (async () => {
+      const [before, saved] = await Promise.all([loadStats(), loadProgress()]);
+      setStats(before);
+      if (saved) {
+        gameState.progression = saved;
+        setProgression(saved);
+      }
+      const played = saved || before.matchesWon + before.matchesLost > 0;
+      const loaded = await loadCareer(played ? { level: saved?.level ?? 1, matchesWon: before.matchesWon } : undefined);
+      // What was won long ago counts, quietly.
+      setCareer(awardTrophies(loaded, saved?.level ?? 1).career);
+    })();
   }, []);
 
   const handleStart = useCallback(() => {
     playSound('click');
+    matchHits.current = 0;
     setMatchProgress(createMatchProgress());
     setHasBombControl(false);
     setEnded(null);
@@ -91,7 +112,7 @@ export default function App() {
     changeSettings({ ...settings, sound: !settings.sound });
     playSound('click');
   }, [settings, changeSettings]);
-  const closeSettings = useCallback(() => setSettingsTab(null), []);
+  const closePanel = useCallback(() => { setSettingsTab(null); setProgressOpen(false); }, []);
 
   const pause = useCallback(() => {
     // Nothing to pause once the game is decided.
@@ -121,12 +142,12 @@ export default function App() {
     return () => { app.remove(); back.remove(); };
   }, [screen, pause]);
 
-  // Android's back button closes the settings panel instead of the app.
+  // Android's back button closes an open panel instead of the app.
   useEffect(() => {
-    if (!settingsOpen) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { closeSettings(); return true; });
+    if (!panelOpen) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { closePanel(); return true; });
     return () => back.remove();
-  }, [settingsOpen, closeSettings]);
+  }, [panelOpen, closePanel]);
 
   // Browser: Back opens the pause screen instead of leaving the site, and so does
   // switching to another window.
@@ -144,13 +165,30 @@ export default function App() {
     };
   }, [screen, pause]);
 
-  const handleRoundEnd = useCallback((outcome: 'VICTORY' | 'GAME_OVER', xpEarned: number) => {
+  const handleRoundEnd = useCallback((outcome: 'VICTORY' | 'GAME_OVER') => {
     const won = outcome === 'VICTORY';
     const { progress: after, matchWinner } = advanceMatch(matchProgress, won ? 'PLAYER' : 'ENEMY');
+    const matchWon = matchWinner ? matchWinner === 'PLAYER' : null;
+
+    const { tally, player, endCause, arenaId } = gameState;
+    matchHits.current += tally.hits;
+    const recorded = recordGame(latestCareer.current!, {
+      won, matchWon, round: after.leg, matchHits: matchHits.current,
+      byOwnBomb: endCause?.owner === 'player', crates: tally.crates, pickups: tally.pickups, bombs: tally.bombs, hits: tally.hits,
+      seconds: tally.ms / 1000, heartsLeft: player.health, character: dress.character, arena: arenaId,
+    }, gameState.progression.level);
+    if (recorded.challenge) awardXP(challengeXp(recorded.challenge));
+    gameState.progression.pendingLevelUp = false; // the result card says it
+    const { level } = gameState.progression;
+    const { career: awarded, trophies } = awardTrophies(recorded.career, level);
+    const { seenLevel, veteran } = awarded;
+    const unlocks = UNLOCKS.filter(u => u.level > seenLevel && u.level <= level && !(veteran && u.kind === 'character'));
+    const now = { ...awarded, seenLevel: Math.max(level, seenLevel) };
+    setCareer(now);
+    saveCareer(now);
     saveProgress(gameState.progression);
     setProgression({ ...gameState.progression });
 
-    const matchWon = matchWinner ? matchWinner === 'PLAYER' : null;
     if (matchWon !== null) {
       recordMatchResult(matchWon).then(setStats);
       setLastResult({ won: matchWon, leg: after.leg, legScore: after.legScore });
@@ -161,7 +199,11 @@ export default function App() {
       result: {
         won,
         matchWon,
-        xpEarned,
+        xpEarned: gameState.progression.xpEarnedThisMatch,
+        challenge: recorded.challenge ? { text: CHALLENGES[recorded.challenge - 1].text, xp: challengeXp(recorded.challenge) } : null,
+        level: level > seenLevel ? level : null,
+        unlocks,
+        trophies: TROPHIES.filter(t => trophies.includes(t.id)),
         reason: won ? winReason(gameState.endCause) : lossReason(gameState.endCause),
         score: `${name || 'You'} ${playerWins + (won ? 1 : 0)} – ${enemyWins + (won ? 0 : 1)} Enemy`,
         next: matchWon !== null ? 'Back to the home screen'
@@ -169,7 +211,7 @@ export default function App() {
           : `Next: Round ${after.leg} · Game ${after.legScore.playerWins + after.legScore.enemyWins + 1}`,
       },
     });
-  }, [matchProgress, name]);
+  }, [matchProgress, name, dress.character]);
 
   const handleContinue = useCallback(() => {
     if (!ended) return;
@@ -186,21 +228,25 @@ export default function App() {
   useKeyboard({
     playing: screen === 'GAME' && !paused && !ended,
     blockSpace: screen === 'GAME',
-    onPauseKey: settingsOpen ? closeSettings : screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
+    onPauseKey: panelOpen ? closePanel : screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
     onMuteKey: toggleSound,
-    onEnter: screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined,
+    onEnter: screen === 'HOME' && spritesReady && !panelOpen ? handleStart : undefined,
   });
 
-  const startFromHome = screen === 'HOME' && spritesReady && !settingsOpen ? handleStart : undefined;
+  const startFromHome = screen === 'HOME' && spritesReady && !panelOpen ? handleStart : undefined;
   useGamepad({
     playing: screen === 'GAME' && !paused && !ended,
     onConfirm: startFromHome,
     onStart: screen === 'HOME' ? startFromHome : ended ? handleContinue : paused ? resume : pause,
   });
 
+  const number = career && currentChallenge(career, progression.level);
+  const challenge = number ? CHALLENGES[number - 1].text : null;
+  const next = UNLOCKS.find(u => lockedUntil(u.kind, u.id, rank) !== null);
+
   return (
     <SafeAreaView style={[styles.container, screen === 'GAME' && noBrowserGestures]}>
-      {settings && <SpritePreloader dresses={dresses} onReady={setSpritesReady} />}
+      {mine && <SpritePreloader dresses={dresses} look={look} bomb={bomb} onReady={setSpritesReady} />}
       {screen === 'HOME' ? (
         <>
           <HomeScreen
@@ -209,8 +255,11 @@ export default function App() {
             onCharacter={() => { playSound('click'); setSettingsTab('Character'); }}
             sound={sound} onToggleSound={toggleSound}
             dress={dress} name={name} topInset={TOP_INSET}
+            goal={challenge ? `🎯 ${challenge}` : next ? `Level ${next.level}: ${next.name}` : 'Everything unlocked'}
+            onProgress={() => { playSound('click'); if (career) setProgressOpen(true); }}
           />
-          {settingsTab && settings && <SettingsPanel settings={settings} firstTab={settingsTab} onChange={changeSettings} onClose={closeSettings} />}
+          {progressOpen && career && <ProgressPanel career={career} progression={progression} onClose={closePanel} />}
+          {settingsTab && mine && <SettingsPanel settings={mine} rank={rank} firstTab={settingsTab} onChange={changeSettings} onClose={closePanel} />}
         </>
       ) : (
         <>
@@ -218,8 +267,9 @@ export default function App() {
             <GameCanvas
               key={roundKey}
               characterId={PLAYABLE[dress.character]}
-              arenaId="ancient-temple"
               look={look}
+              bomb={bomb}
+              challenge={challenge}
               playerDress={dress}
               enemyDress={enemyDress}
               matchProgress={matchProgress}
