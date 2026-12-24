@@ -42,6 +42,7 @@ describe('strengths', () => {
     ['ember-knight', { health: 4, maxHealth: 4 }],
     ['little-witch', { bombRange: 2 }],
     ['jade-alchemist', { maxBombs: 2 }],
+    ['granite-boss', { speed: 4.25, maxBombs: 2, bombRange: 2 }],
     ['azure-rogue', { hasBombControl: true, health: 2, maxHealth: 2 }],
   ])('%s differs in its own strength only', (id, own) => expect(start(id)).toEqual({ ...plain, ...own }));
   it('the enemy stays the same against everyone', () => {

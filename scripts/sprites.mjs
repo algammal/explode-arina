@@ -23,6 +23,8 @@ const CHARACTERS = {
   alchemist: { from: 255, to: 330, minSaturation: 0.3, outfits: { ruby: { hue: 352, light: 1.25 }, ocean: { hue: 212, light: 1.3 }, gold: { hue: 40, light: 1.5 } } },
   // Already blue, so "ocean" is sea green; the blades are paler than the scarf and stay steel.
   rogue: { from: 200, to: 235, minSaturation: 0.6, outfits: { ruby: { hue: 352 }, ocean: { hue: 172 }, gold: { hue: 44, light: 1.15 } } },
+  // Only the teal scarf; the slate robe is much greyer.
+  boss: { from: 155, to: 190, minSaturation: 0.4, outfits: { ruby: { hue: 352, light: 1.1 }, ocean: { hue: 212, light: 1.25 }, gold: { hue: 44, light: 1.35 } } },
   witch: { from: 225, to: 345, minSaturation: 0.05, outfits: { ruby: { hue: 352, rich: 0.35, light: 1.35 }, ocean: { hue: 212, rich: 0.35, light: 1.45 }, gold: { hue: 40, rich: 0.4, light: 1.6 } } },
 };
 const BORDER = 3; // in small-frame pixels

@@ -24,6 +24,7 @@ const OUTFIT_COLORS: Record<Dress['character'], Record<Dress['outfit'], string>>
   knight: { classic: '#a01c16', ruby: '#d81b6a', ocean: '#1f6fd0', gold: '#d99a16' },
   alchemist: { classic: '#6c2890', ruby: '#d01030', ocean: '#1f6fd0', gold: '#d99a16' },
   rogue: { classic: '#1858b8', ruby: '#d01030', ocean: '#16a894', gold: '#d99a16' },
+  boss: { classic: '#12a08c', ruby: '#d01030', ocean: '#1f6fd0', gold: '#d99a16' },
   witch: { classic: '#5b3a8c', ruby: '#d01030', ocean: '#1f6fd0', gold: '#d99a16' },
 };
 const BORDER_COLORS = { none: 'transparent', white: '#ffffff', gold: '#ffc828', red: '#ff3c3c', blue: '#46a0ff' };

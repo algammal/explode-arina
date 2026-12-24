@@ -27,7 +27,7 @@ export interface SpriteAnimation {
 }
 
 export type CharacterSpriteKey = keyof typeof SHEETS;
-export const CHARACTER_KEYS = ['ninja', 'knight', 'witch', 'alchemist', 'rogue'] as const satisfies readonly CharacterSpriteKey[];
+export const CHARACTER_KEYS = ['ninja', 'knight', 'witch', 'alchemist', 'rogue', 'boss'] as const satisfies readonly CharacterSpriteKey[];
 export const OUTFIT_IDS = ['classic', 'ruby', 'ocean', 'gold'] as const;
 export const HAT_IDS = ['none', 'crown', 'party', 'halo', 'bow'] as const;
 export const BORDER_IDS = ['none', 'white', 'gold', 'red', 'blue'] as const;

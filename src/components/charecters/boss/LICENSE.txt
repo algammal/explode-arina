@@ -1,0 +1,4 @@
+Granite Boss
+Made for Bomb Duel. The robe, scarf and arms (body.png) are from an original
+drawing by Gemmy, recoloured; the head and boots are our own drawings:
+scripts/boss.mjs

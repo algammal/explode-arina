@@ -13,7 +13,7 @@ export interface CharacterData {
   color: string;
   borderColor: string;
   /** Sprite-sheet pack key (src/components/charecters/<key>) — omitted falls back to emoji/color body */
-  spriteKey?: 'ninja' | 'knight' | 'witch' | 'alchemist' | 'rogue';
+  spriteKey?: 'ninja' | 'knight' | 'witch' | 'alchemist' | 'rogue' | 'boss';
   rarity: CharacterRarity;
   unlocked: boolean;
   price: number;          // coins (0 = free)
@@ -121,6 +121,24 @@ export const CHARACTERS: CharacterData[] = [
     strength: { icon: '📡', text: 'Starts with the remote, but one heart less' },
   },
   {
+    id: 'granite-boss',
+    name: 'Granite Boss',
+    description: 'Runs the quarry. Nobody has seen him hurry, or smile.',
+    emoji: '🗿',
+    color: '#8d949d',
+    borderColor: '#12a08c',
+    spriteKey: 'boss',
+    rarity: 'common',
+    unlocked: true,
+    price: 0,
+    levelRequired: 1,
+    baseSpeed: 4.25,
+    baseBombCount: 2,
+    baseExplosionRange: 2,
+    baseHealth: 3,
+    strength: { icon: '💥', text: 'Extra bomb and wider blast, but slower' },
+  },
+  {
     id: 'iron-ranger',
     name: 'Iron Ranger',
     description: 'A heavily armored guardian with extra durability.',
@@ -188,6 +206,6 @@ export const CHARACTERS: CharacterData[] = [
 ];
 
 /** The character a player gets for each set of pictures. */
-export const PLAYABLE = { ninja: 'shadow-ninja', knight: 'ember-knight', witch: 'little-witch', alchemist: 'jade-alchemist', rogue: 'azure-rogue' } as const;
+export const PLAYABLE = { ninja: 'shadow-ninja', knight: 'ember-knight', witch: 'little-witch', alchemist: 'jade-alchemist', rogue: 'azure-rogue', boss: 'granite-boss' } as const;
 
 export const DEFAULT_CHARACTER_ID = 'shadow-ninja';

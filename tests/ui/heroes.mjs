@@ -6,7 +6,7 @@ import { serve } from './serve.mjs';
 const site = await serve();
 const browser = await chromium.launch();
 try {
-  const heroes = [['Ember Knight', 'knight', 'ember-knight', 'One extra heart'], ['Jade Alchemist', 'alchemist', 'jade-alchemist', 'One extra bomb'], ['Azure Rogue', 'rogue', 'azure-rogue', 'Starts with the remote']];
+  const heroes = [['Ember Knight', 'knight', 'ember-knight', 'One extra heart'], ['Jade Alchemist', 'alchemist', 'jade-alchemist', 'One extra bomb'], ['Azure Rogue', 'rogue', 'azure-rogue', 'Starts with the remote'], ['Granite Boss', 'boss', 'granite-boss', 'Extra bomb and wider blast']];
   const screens = [['phone', 390, 664], ['small', 360, 560], ['laptop', 1366, 650]];
   for (const [hero, key, id, strength] of heroes) for (const [name, width, height] of screens) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
@@ -24,8 +24,8 @@ try {
     const pictures = () => page.evaluate(() => [...document.querySelectorAll('img')].map(i => i.src).join(' '));
     await page.goto(site.url);
     await page.getByRole('button', { name: 'My character' }).click();
-    const names = await page.getByRole('radio').evaluateAll(all => all.slice(0, 5).map(r => r.getAttribute('aria-label')));
-    assert.deepEqual(names, ['Shadow Ninja', 'Ember Knight', 'Little Witch', 'Jade Alchemist', 'Azure Rogue']);
+    const names = await page.getByRole('radio').evaluateAll(all => all.slice(0, 6).map(r => r.getAttribute('aria-label')));
+    assert.deepEqual(names, ['Shadow Ninja', 'Ember Knight', 'Little Witch', 'Jade Alchemist', 'Azure Rogue', 'Granite Boss']);
     for (const outfit of ['Ruby', 'Ocean', 'Gold', 'Classic']) {
       await page.getByRole('radio', { name: hero }).click();
       await page.getByRole('radio', { name: outfit, exact: true }).click();
@@ -59,7 +59,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('ok: knight, alchemist and rogue can be chosen, keep their outfit and walk in every direction');
+  console.log('ok: knight, alchemist, rogue and boss can be chosen, keep their outfit and walk in every direction');
 } finally {
   await browser.close();
   site.close();
