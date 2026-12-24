@@ -296,6 +296,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: {
+    overflow: 'hidden',
     flex: 1,
     backgroundColor: '#1a1a2e', // Dark theme background
     justifyContent: 'center',

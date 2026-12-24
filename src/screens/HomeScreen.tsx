@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   progress: {
-    width: 300, gap: 6, marginBottom: 20, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
+    width: 300, maxWidth: '100%', gap: 6, marginBottom: 20, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1.5, borderColor: 'rgba(255,153,51,0.4)',
   },
   levelRow: { flexDirection: 'row' },
