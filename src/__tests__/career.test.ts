@@ -18,7 +18,7 @@ import { BOMB_SKINS, DEFAULT_SETTINGS, LOOK_IDS, Settings } from '../game/engine
 beforeEach(() => store.clear());
 
 const game = (facts: Partial<GameFacts> = {}): GameFacts => ({
-  won: true, byOwnBomb: false, crates: 0, pickups: 1, bombs: 9, hits: 1, heartsLeft: 2, seconds: 90,
+  won: true, byOwnBomb: false, crates: 0, pickups: 1, bombs: 20, hits: 1, heartsLeft: 2, seconds: 90,
   character: 'ninja', arena: 'ancient-temple', matchWon: null, round: 1, matchHits: 1, ...facts,
 });
 

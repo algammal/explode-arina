@@ -24,7 +24,7 @@ try {
     const pictures = () => page.evaluate(() => [...document.querySelectorAll('img')].map(i => i.src.split('/').pop()).join(' '));
     await page.goto(site.url);
     await start.waitFor();
-    assert.ok(!loaded.some(u => /ruby|border-|gold-/.test(u)), 'pictures nobody chose are not downloaded');
+    assert.ok(!loaded.some(u => /ruby|border-|\/gold-/.test(u)), 'pictures nobody chose are not downloaded');
     assert.doesNotMatch(await pictures(), /border-/, 'no border unless chosen');
 
     await page.getByRole('button', { name: 'My character' }).click();

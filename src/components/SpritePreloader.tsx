@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
-import { boardPictures } from '../game/assets/boardArt';
-import { Dress, picturesOf } from '../game/assets/characterSprites';
+import { boardPictures, PANEL_PICTURES } from '../game/assets/boardArt';
+import { Dress, HATS, picturesOf } from '../game/assets/characterSprites';
 import { BombSkin, LookId } from '../game/engine/Settings';
 
 // Never keep the player waiting forever for a picture that does not arrive. Counted from the last
@@ -23,10 +23,11 @@ interface Props {
  */
 export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, look, bomb, onReady }) => {
   const settled = useRef(new Set<number>());
-  const pictures = [...new Set([...dresses.flatMap(picturesOf), ...boardPictures(look, bomb)])];
+  const pictures = [...new Set([...dresses.flatMap(picturesOf), ...dresses.flatMap(d => (d.hat === 'none' ? [] : [HATS[d.hat]])), ...boardPictures(look, bomb)])];
   const wanted = useRef(pictures);
   wanted.current = pictures;
   const key = pictures.join();
+  const [loaded, setLoaded] = useState(false); // then the panels' pictures may follow, without anyone waiting for them
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -34,6 +35,7 @@ export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, look, bom
     clearTimeout(timer.current);
     const ready = wanted.current.every(p => settled.current.has(p));
     onReady(ready);
+    if (ready) setLoaded(true);
     if (!ready) timer.current = setTimeout(() => onReady(true), GIVE_UP_MS);
   };
 
@@ -50,7 +52,7 @@ export const SpritePreloader: React.FC<Props> = React.memo(({ dresses, look, bom
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}>
-      {pictures.map(picture => (
+      {[...new Set([...pictures, ...(loaded ? PANEL_PICTURES : [])])].map(picture => (
         <Image
           key={picture}
           source={picture}

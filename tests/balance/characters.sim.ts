@@ -4,6 +4,11 @@ import { inputState } from '../../src/game/engine/Input';
 import { bfs } from '../../src/game/engine/AISystem';
 import { CellType, Direction, GridPosition } from '../../src/game/types';
 import { CHARACTERS, PLAYABLE } from '../../src/game/config/characters';
+import { awardXP } from '../../src/game/engine/GameLoop';
+import { awardTrophies, currentChallenge, newCareer, recordGame } from '../../src/game/engine/Career';
+import { CHALLENGES, challengeXp } from '../../src/game/config/goals';
+import { XP_CURVE } from '../../src/game/config';
+import { advanceMatch, createMatchProgress } from '../../src/game/engine/MatchProgress';
 
 const GAMES = Number(process.env.GAMES ?? 200);
 const STEP = 25;
@@ -79,12 +84,12 @@ function think(rand: () => number, carelessness: number) {
   inputState.fallbackDirection = null;
 }
 
-function play(id: string, seed: number, carelessness: number) {
+function play(id: string, seed: number, carelessness: number, arena = 'ancient-temple') {
   const rand = random(seed);
   Math.random = rand;
   let now = 1_000_000;
   Date.now = () => now;
-  resetGameState(id, 'ancient-temple');
+  resetGameState(id, arena);
   let wasAt = '';
   let idleUntil = 0;
   const start = now;
@@ -118,4 +123,42 @@ it('no character is far stronger than the others', () => {
   }
   process.stdout.write(lines.join('\n') + '\n');
   expect(tooStrong).toEqual([]);
+}, 1_800_000);
+
+it('a whole career: every challenge can be done and level 20 is reached', () => {
+  const careers = Number(process.env.CAREERS ?? 8);
+  const levelAt: number[][] = [], tries: number[][] = [];
+  for (let c = 0; c < careers; c++) {
+    let career = newCareer(), games = 0;
+    const since = Array(20).fill(0);
+    gameState.progression = { level: 1, xp: 0, xpToNext: XP_CURVE[0], pendingLevelUp: false, xpEarnedThisMatch: 0 };
+    levelAt[c] = [0];
+    while (games < 600 && (gameState.progression.level < 20 || career.challenges < 20)) {
+      let match = createMatchProgress(), matchHits = 0;
+      for (let over = false; !over; ) {
+        const wanted = currentChallenge(career, gameState.progression.level);
+        const text = wanted ? CHALLENGES[wanted - 1].text : '';
+        const character = /Boss/.test(text) ? 'boss' : 'ninja', arena = /Cyber/.test(text) ? 'cyber-city' : /Volcanic/.test(text) ? 'volcanic-arena' : 'ancient-temple';
+        const { won } = play(PLAYABLE[character], c * 10_000 + ++games, 0.03, arena);
+        const { tally, player, endCause } = gameState;
+        const { progress, matchWinner } = advanceMatch(match, won ? 'PLAYER' : 'ENEMY');
+        matchHits += tally.hits;
+        const done = recordGame(career, {
+          won, matchWon: matchWinner && matchWinner === 'PLAYER', round: progress.leg, matchHits, byOwnBomb: endCause?.owner === 'player', crates: tally.crates,
+          pickups: tally.pickups, bombs: tally.bombs, hits: tally.hits, seconds: tally.ms / 1000, heartsLeft: player.health, character, arena,
+        }, gameState.progression.level);
+        if (wanted) since[wanted - 1]++;
+        if (done.challenge) awardXP(challengeXp(done.challenge));
+        career = awardTrophies(done.career, gameState.progression.level).career;
+        while (levelAt[c].length < gameState.progression.level) levelAt[c].push(games);
+        match = progress; over = matchWinner !== null;
+      }
+    }
+    tries.push(since);
+    process.stdout.write(`career ${c + 1}: ${games} games, level ${gameState.progression.level}, challenges ${career.challenges}, trophies ${career.trophies.length} (${career.trophies.join(' ')})\n`);
+    expect([gameState.progression.level, career.challenges]).toEqual([20, 20]);
+  }
+  const middle = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)];
+  process.stdout.write('games played when a level is reached: ' + levelAt[0].map((_, i) => `${i + 1}:${middle(levelAt.map(l => l[i]))}`).join(' ') + '\n');
+  CHALLENGES.forEach((ch, i) => process.stdout.write(`${String(i + 1).padStart(2)} ${ch.text.padEnd(40)} games needed: middle ${middle(tries.map(t => t[i]))}, worst ${Math.max(...tries.map(t => t[i]))}\n`));
 }, 1_800_000);

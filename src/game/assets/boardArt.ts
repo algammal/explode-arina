@@ -100,10 +100,9 @@ export const FIRE: number[] = [
   require('../../../assets/art/fire-15.webp'),
 ];
 
-/** What every match and the settings panel need. */
-const COMMON: number[] = [
-  WALL, CRATE, SHADOW, ...Object.values(HATS), ...Object.values(BOMBS.classic), ...Object.values(PICKUPS), ...FIRE,
-  LOOKS.sand.floor, LOOKS.grass.floor, ...Object.values(LOOKS).map(l => l.preview), ...Object.values(BOMBS).map(b => b.calm),
-];
-export const boardPictures = (look: LookId, bomb: BombSkin): number[] =>
-  [...new Set([...COMMON, LOOKS[look].floor, LOOKS[look].wall, LOOKS[look].crate, ...Object.values(BOMBS[bomb])])];
+/** What a match needs; the enemy always uses the classic bomb. */
+export const boardPictures = (look: LookId, bomb: BombSkin): number[] => [...new Set([
+  SHADOW, ...Object.values(PICKUPS), ...FIRE, LOOKS[look].floor, LOOKS[look].wall, LOOKS[look].crate, ...Object.values(BOMBS.classic), ...Object.values(BOMBS[bomb]),
+])];
+/** What only the panels show. */
+export const PANEL_PICTURES: number[] = [...Object.values(HATS), ...Object.values(LOOKS).map(l => l.preview), ...Object.values(BOMBS).map(b => b.calm)];

@@ -3,6 +3,7 @@ import type { Career, GameFacts } from '../engine/Career';
 
 export interface Challenge { text: string; met: (game: GameFacts) => boolean }
 
+// They come in order, so none may be a wall: `npm run balance` plays whole careers to check that.
 export const CHALLENGES: Challenge[] = [
   { text: 'Win a game', met: g => g.won },
   { text: 'Break 10 crates in one game', met: g => g.crates >= 10 },
@@ -15,15 +16,15 @@ export const CHALLENGES: Challenge[] = [
   { text: 'Win a match 2–0', met: g => g.matchWon === true && g.round === 1 },
   { text: 'Win a game as the Granite Boss', met: g => g.won && g.character === 'boss' },
   { text: 'Collect 5 power-ups in one game', met: g => g.pickups >= 5 },
-  { text: 'Win a game with 6 bombs or fewer', met: g => g.won && g.bombs <= 6 },
+  { text: 'Win a game with 15 bombs or fewer', met: g => g.won && g.bombs <= 15 },
   { text: 'Win a game in Cyber City', met: g => g.won && g.arena === 'cyber-city' },
   { text: 'Break 20 crates in one game', met: g => g.crates >= 20 },
   { text: 'Win a match in the Volcanic Arena', met: g => g.matchWon === true && g.arena === 'volcanic-arena' },
   { text: 'Win a game in under 40 seconds', met: g => g.won && g.seconds < 40 },
-  { text: 'Win a game without any power-up', met: g => g.won && g.pickups === 0 },
+  { text: 'Win a game with 5 power-ups or fewer', met: g => g.won && g.pickups <= 5 },
   { text: 'Win a game on your last heart', met: g => g.won && g.heartsLeft === 1 },
-  { text: 'Win a game with 4 bombs or fewer', met: g => g.won && g.bombs <= 4 },
-  { text: 'Win a match without losing a heart', met: g => g.matchWon === true && g.matchHits === 0 },
+  { text: 'Win a game with 12 bombs or fewer', met: g => g.won && g.bombs <= 12 },
+  { text: 'Win a match and lose at most one heart', met: g => g.matchWon === true && g.matchHits <= 1 },
 ];
 export const challengeXp = (number: number) => 300 + 100 * number;
 
