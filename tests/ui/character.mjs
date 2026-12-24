@@ -57,8 +57,8 @@ try {
     await shot('match');
     const inMatch = await pictures();
     for (const part of ['ruby-', 'border-gold', 'hat-crown']) assert.match(inMatch, new RegExp(part));
-    assert.deepEqual(await page.evaluate(() => { const { characterId, speed, maxBombs, health } = game.player; return { characterId, speed, maxBombs, health }; }),
-      { characterId: 'little-witch', speed: 5, maxBombs: 1, health: 3 });
+    assert.deepEqual(await page.evaluate(() => { const { characterId, speed, maxBombs, bombRange, health } = game.player; return { characterId, speed, maxBombs, bombRange, health }; }),
+      { characterId: 'little-witch', speed: 5, maxBombs: 1, bombRange: 2, health: 3 });
     await page.evaluate(() => { game.enemies[0].speed = 0; game.enemies[0].maxBombs = 0; game.player.health = 1; game.explosions.push({ id: 'x', duration: 500, owner: 'enemy', position: { x: 1, y: 1 } }); });
     await page.getByText('Pip W 0 – 1 Enemy').waitFor();
     assert.deepEqual(errors, []);

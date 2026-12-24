@@ -39,8 +39,8 @@ export const Controls: React.FC<Props> = ({
   const { width, height } = useWindowDimensions();
   // Narrow phones: use the edges, so the remote button fits between joystick and bomb.
   const narrow = width < 480;
-  // A computer has the room for bigger controls, except in a very low window.
-  const big = isComputer && !sideways;
+  // A computer has the room for bigger controls, except in a very low or narrow window.
+  const big = isComputer && !sideways && !narrow;
   const stick = desktop ? 170 : big ? 160 : 120;
   const bomb = desktop ? 120 : big ? 110 : 84;
   const boom = desktop ? 88 : big ? 74 : 64;

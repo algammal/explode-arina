@@ -58,7 +58,7 @@ try {
     ['iPhone SE Safari', 375, 553], ['small Android', 360, 560], ['iPhone Safari', 393, 659], ['tall phone', 390, 844],
     ['sideways small', 667, 331], ['sideways', 750, 331], ['sideways Android', 844, 390], ['sideways large', 932, 430],
     ['tablet', 800, 1200], ['tablet sideways', 1280, 720], ['laptop', 1366, 650, true], ['large screen', 1920, 950, true],
-    ['small laptop', 1024, 640, true], ['narrow window', 700, 900, true], ['tiny window', 480, 600, true], ['low window', 844, 390, true],
+    ['small laptop', 1024, 640, true], ['narrow window', 700, 900, true], ['tiny window', 480, 600, true], ['phone-size window', 390, 664, true], ['low window', 844, 390, true],
   ]) {
     const page = await match(w, h, undefined, computer);
     const before = await page.getByRole('button', { name: 'BOMB' }).boundingBox();
@@ -81,7 +81,7 @@ try {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pause-${w}x${h}.png` });
     await page.context().close();
   }
-  console.log('ok: everything fits and works on 16 screen shapes');
+  console.log('ok: everything fits and works on 17 screen shapes');
 
   // Turning the phone keeps the same game going.
   let page = await match(390, 664);

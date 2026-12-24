@@ -88,6 +88,7 @@ const Profile: React.FC<TabProps & { wide: boolean; low: boolean }> = ({ setting
           style={styles.input}
         />
         <Text style={styles.profileName}>{profile.name}</Text>
+        {profile.strength && <Text style={styles.strength}>{profile.strength.icon} {profile.strength.text}</Text>}
         {!low && <Text style={styles.aboutText}>{profile.description}</Text>}
       </View>
     </View>
@@ -202,6 +203,7 @@ const styles = StyleSheet.create({
     color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center', paddingHorizontal: 8, paddingVertical: 4,
   },
   profileName: { color: '#ff9933', fontSize: 17, fontWeight: '900' },
+  strength: { color: '#fff', fontSize: 14, fontWeight: '800', textAlign: 'center', lineHeight: 19 },
   aboutText: { color: 'rgba(255,255,255,0.75)', fontSize: 13, textAlign: 'center', lineHeight: 18 },
   group: { gap: 4 },
   groupTitle: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '700' },

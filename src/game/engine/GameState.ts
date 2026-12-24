@@ -67,7 +67,7 @@ function buildPlayer(characterId: string): Player {
     maxBombs: char.baseBombCount,
     activeBombs: 0,
     bombRange: char.baseExplosionRange,
-    hasBombControl: false,
+    hasBombControl: char.startsWithRemote ?? false,
     animState: 'idle',
     characterId: char.id,
     damageFlashUntil: 0,

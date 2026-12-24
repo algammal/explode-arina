@@ -1,0 +1,121 @@
+import { gameState, resetGameState } from '../../src/game/engine/GameState';
+import { update } from '../../src/game/engine/GameLoop';
+import { inputState } from '../../src/game/engine/Input';
+import { bfs } from '../../src/game/engine/AISystem';
+import { CellType, Direction, GridPosition } from '../../src/game/types';
+import { CHARACTERS, PLAYABLE } from '../../src/game/config/characters';
+
+const GAMES = Number(process.env.GAMES ?? 200);
+const STEP = 25;
+const LIMIT = 4 * 60_000;
+const SIDES: [Direction, number, number][] = [['UP', 0, -1], ['DOWN', 0, 1], ['LEFT', -1, 0], ['RIGHT', 1, 0]];
+const key = (p: GridPosition) => p.x + p.y * 100;
+const at = (p: GridPosition) => ({ x: Math.round(p.x), y: Math.round(p.y) });
+
+function random(seed: number) {
+  return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function blast(p: GridPosition, range: number) {
+  const cells = new Set([key(p)]); let crates = 0;
+  for (const [, dx, dy] of SIDES) for (let r = 1; r <= range; r++) {
+    const c = { x: p.x + dx * r, y: p.y + dy * r };
+    const cell = gameState.arena[c.y]?.[c.x];
+    if (cell === undefined || cell === CellType.WALL) break;
+    cells.add(key(c));
+    if (cell === CellType.BLOCK) { crates++; break; }
+  }
+  return { cells, crates };
+}
+const open = (x: number, y: number) => gameState.arena[y]?.[x] === CellType.EMPTY && !gameState.bombs.some(b => b.position.x === x && b.position.y === y);
+/** Nearest reachable tile that passes, within `steps`. */
+function nearest(from: GridPosition, good: (p: GridPosition) => boolean, allowed: (p: GridPosition) => boolean, steps = 99) {
+  const seen = new Set([key(from)]); let ring = [from];
+  for (let n = 0; ring.length && n <= steps; n++) {
+    const hit = ring.find(good); if (hit) return hit;
+    const next: GridPosition[] = [];
+    for (const p of ring) for (const [, dx, dy] of SIDES) {
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (!seen.has(key(q)) && open(q.x, q.y) && allowed(q)) { seen.add(key(q)); next.push(q); }
+    }
+    ring = next;
+  }
+  return null;
+}
+
+/** Plays like a careful beginner: thinks a few times a second and sometimes does something careless. */
+function think(rand: () => number, carelessness: number) {
+  const { player, enemies: [enemy], bombs, explosions } = gameState;
+  const me = at(player.targetPosition), foe = at(enemy.position);
+  const danger = new Set(explosions.map(e => key(e.position)));
+  const flames = new Set(danger);
+  const mine = new Set<number>();
+  for (const b of bombs) { const { cells } = blast(b.position, b.explosionRange); cells.forEach(c => danger.add(c)); if (b.owner === 'player' && b.controlled) cells.forEach(c => mine.add(c)); }
+  const careless = rand() < carelessness;
+
+  const waiting = bombs.some(b => b.owner === 'player' && b.controlled);
+  if (waiting && !danger.has(key(me)) && !danger.has(key(at(player.position))) && (mine.has(key(foe)) || rand() < 0.12)) inputState.wantsToDetonate = true;
+
+  let goal: GridPosition | null = null;
+  if (danger.has(key(me)) && !careless) {
+    goal = nearest(me, p => !danger.has(key(p)), p => !flames.has(key(p)));
+  } else {
+    const { cells, crates } = blast(me, player.bombRange);
+    const worth = cells.has(key(foe)) || (crates > 0 && rand() < 0.5);
+    const all = new Set([...danger, ...cells]);
+    if (worth && player.activeBombs < player.maxBombs && (careless || nearest(me, p => !all.has(key(p)), p => !danger.has(key(p)), 5))) {
+      inputState.wantsToPlaceBomb = true;
+      goal = nearest(me, p => !all.has(key(p)), p => !danger.has(key(p)));
+    } else {
+      const safe = (p: GridPosition) => careless || !danger.has(key(p));
+      const pickup = new Set(gameState.pickups.map(p => key(p.position)));
+      goal = nearest(me, p => pickup.has(key(p)), safe, 6)
+        ?? nearest(me, p => blast(p, player.bombRange).cells.has(key(foe)), safe)
+        ?? nearest(me, p => blast(p, player.bombRange).crates > 0, safe);
+    }
+  }
+  const step = goal && bfs(me, goal, (x, y) => open(x, y) && (careless || !flames.has(key({ x, y }))))[0];
+  const side = step && SIDES.find(([, dx, dy]) => me.x + dx === step.x && me.y + dy === step.y);
+  inputState.currentDirection = side ? side[0] : null;
+  inputState.fallbackDirection = null;
+}
+
+function play(id: string, seed: number, carelessness: number) {
+  const rand = random(seed);
+  Math.random = rand;
+  let now = 1_000_000;
+  Date.now = () => now;
+  resetGameState(id, 'ancient-temple');
+  let wasAt = '';
+  let idleUntil = 0;
+  const start = now;
+  while (gameState.status === 'COUNTDOWN' || (gameState.status === 'PLAYING' && now - start < LIMIT)) {
+    now += STEP;
+    // Decides on every new tile, and about five times a second while standing.
+    const { position: p, targetPosition: t } = gameState.player;
+    const standing = Math.abs(p.x - t.x) + Math.abs(p.y - t.y) < 0.01;
+    if (standing && (wasAt !== `${t.x},${t.y}` || now >= idleUntil)) {
+      think(rand, carelessness); wasAt = `${t.x},${t.y}`; idleUntil = now + 200;
+    } else if (!standing) inputState.currentDirection = null;
+    update(STEP);
+  }
+  return { own: gameState.status === 'GAME_OVER' && gameState.endCause?.owner === 'player', hitsTaken: gameState.player.maxHealth - gameState.player.health, won: gameState.status === 'VICTORY', lost: gameState.status === 'GAME_OVER', seconds: (now - start) / 1000 };
+}
+
+const realRandom = Math.random, realNow = Date.now;
+afterAll(() => { Math.random = realRandom; Date.now = realNow; });
+
+it('no character is far stronger than the others', () => {
+  const lines: string[] = [];
+  const tooStrong: string[] = [];
+  let plain = 0;
+  for (const carelessness of [0, 0.03, 0.08]) for (const id of ['plain', ...Object.values(PLAYABLE)]) {
+    if (id === 'plain') CHARACTERS.push({ ...CHARACTERS.find(c => c.id === 'shadow-ninja')!, id: 'plain', baseSpeed: 5 });
+    const games = Array.from({ length: GAMES }, (_, i) => play(id, i + 1, carelessness));
+    const n = (what: 'won' | 'lost' | 'own') => Math.round(100 * games.filter(g => g[what]).length / GAMES);
+    if (id === 'plain') plain = n('won');
+    else if (n('won') > plain + 20) tooStrong.push(id);
+    lines.push(`careless ${carelessness}  ${id.padEnd(15)} won ${n('won')}%  lost ${n('lost')}% (own bomb ${n('own')}%)  average ${Math.round(games.reduce((s, g) => s + g.seconds, 0) / GAMES)} s`);
+  }
+  process.stdout.write(lines.join('\n') + '\n');
+  expect(tooStrong).toEqual([]);
+}, 1_800_000);

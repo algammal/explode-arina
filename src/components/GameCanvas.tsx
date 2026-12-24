@@ -65,7 +65,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, arenaId, look, player
   const savedXp = useRef({ level: gameState.progression.level, xp: gameState.progression.xp });
   const lastPickupId = useRef<string | null>(null);
   const matchEndFired = useRef(false);
-  const prevHasBombControl = useRef(gameState.player.hasBombControl);
+  const prevHasBombControl = useRef(false); // some characters start with the remote, and its button must show too
 
   const notices = useRef<{ text: string; at: number }[]>([]);
   const notify = (text: string) => {

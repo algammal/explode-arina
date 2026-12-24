@@ -22,11 +22,14 @@ export interface CharacterData {
   baseBombCount: number;
   baseExplosionRange: number;
   baseHealth: number;
+  /** Starts every game holding the remote. */
+  startsWithRemote?: boolean;
+  /** What makes this character different, shown on the character screen. */
+  strength?: { icon: string; text: string };
 }
 
 export const CHARACTERS: CharacterData[] = [
   {
-    // Plays exactly like the Shadow Ninja; the characters get different strengths in a later stage.
     id: 'little-witch',
     name: 'Little Witch',
     description: 'Clever, stubborn, and never without her cat.',
@@ -40,8 +43,9 @@ export const CHARACTERS: CharacterData[] = [
     levelRequired: 1,
     baseSpeed: 5,
     baseBombCount: 1,
-    baseExplosionRange: 1,
+    baseExplosionRange: 2,
     baseHealth: 3,
+    strength: { icon: '🔥', text: 'Blasts reach one tile further' },
   },
   {
     id: 'shadow-ninja',
@@ -55,13 +59,13 @@ export const CHARACTERS: CharacterData[] = [
     unlocked: true,
     price: 0,
     levelRequired: 1,
-    baseSpeed: 5,
+    baseSpeed: 5.8,
     baseBombCount: 1,
     baseExplosionRange: 1,
     baseHealth: 3,
+    strength: { icon: '⚡', text: 'Moves faster' },
   },
   {
-    // Plays exactly like the Shadow Ninja, as the witch does.
     id: 'ember-knight',
     name: 'Ember Knight',
     description: 'Heavy armour, a burning sword, and no step back.',
@@ -76,10 +80,10 @@ export const CHARACTERS: CharacterData[] = [
     baseSpeed: 5,
     baseBombCount: 1,
     baseExplosionRange: 1,
-    baseHealth: 3,
+    baseHealth: 4,
+    strength: { icon: '❤️', text: 'One extra heart' },
   },
   {
-    // Plays exactly like the Shadow Ninja for now.
     id: 'jade-alchemist',
     name: 'Jade Alchemist',
     description: 'Mixes the green stuff first and asks questions later.',
@@ -92,12 +96,12 @@ export const CHARACTERS: CharacterData[] = [
     price: 0,
     levelRequired: 1,
     baseSpeed: 5,
-    baseBombCount: 1,
+    baseBombCount: 2,
     baseExplosionRange: 1,
     baseHealth: 3,
+    strength: { icon: '💣', text: 'One extra bomb' },
   },
   {
-    // Plays exactly like the Shadow Ninja for now.
     id: 'azure-rogue',
     name: 'Azure Rogue',
     description: 'Two daggers, one scarf, gone before the smoke clears.',
@@ -112,7 +116,9 @@ export const CHARACTERS: CharacterData[] = [
     baseSpeed: 5,
     baseBombCount: 1,
     baseExplosionRange: 1,
-    baseHealth: 3,
+    baseHealth: 2,
+    startsWithRemote: true,
+    strength: { icon: '📡', text: 'Starts with the remote, but one heart less' },
   },
   {
     id: 'iron-ranger',

@@ -6,9 +6,9 @@ import { serve } from './serve.mjs';
 const site = await serve();
 const browser = await chromium.launch();
 try {
-  const heroes = [['Ember Knight', 'knight', 'ember-knight'], ['Jade Alchemist', 'alchemist', 'jade-alchemist'], ['Azure Rogue', 'rogue', 'azure-rogue']];
+  const heroes = [['Ember Knight', 'knight', 'ember-knight', 'One extra heart'], ['Jade Alchemist', 'alchemist', 'jade-alchemist', 'One extra bomb'], ['Azure Rogue', 'rogue', 'azure-rogue', 'Starts with the remote']];
   const screens = [['phone', 390, 664], ['small', 360, 560], ['laptop', 1366, 650]];
-  for (const [hero, key, id] of heroes) for (const [name, width, height] of screens) {
+  for (const [hero, key, id, strength] of heroes) for (const [name, width, height] of screens) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -32,6 +32,10 @@ try {
       await page.waitForTimeout(350);
       await shot(`outfit-${outfit}`);
     }
+    const says = page.getByText(strength);
+    await says.waitFor();
+    const line = await says.boundingBox();
+    assert.ok(line.x >= 0 && line.x + line.width <= width, 'the strength fits');
     await page.getByRole('radio', { name: 'Crown' }).click();
     await page.waitForTimeout(300);
     await shot('crown');
@@ -42,6 +46,7 @@ try {
     await page.waitForFunction(() => window.game?.status === 'PLAYING', null, { timeout: 9000 });
     await page.evaluate(() => { game.enemies[0].speed = 0; game.enemies[0].maxBombs = 0; });
     assert.equal(await page.evaluate(() => game.player.characterId), id);
+    assert.equal(await page.getByRole('button', { name: 'BOOM' }).count(), key === 'rogue' ? 1 : 0, 'only the rogue starts with the remote button');
     for (const [arrow, side] of [['ArrowRight', 'right'], ['ArrowLeft', 'right'], ['ArrowDown', 'down'], ['ArrowUp', 'up']]) {
       await page.keyboard.down(arrow);
       await page.waitForTimeout(140);
