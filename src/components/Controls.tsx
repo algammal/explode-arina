@@ -6,6 +6,7 @@ import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
 import { isComputer } from './isComputer';
 import { CENTERED, steer, Steering } from './joystick';
 import { RemoteIcon } from './RemoteIcon';
+import { Insets } from './useSafeInsets';
 import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
 
 interface Props {
@@ -16,7 +17,12 @@ interface Props {
   /** Joystick and buttons sit together right of the board. */
   desktop?: boolean;
   topInset?: number;
+  insets?: Insets;
+  /** False while the game is paused or over: the joystick lets go. */
+  active?: boolean;
 }
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** How far the knob follows the thumb on a phone; it may slide over the rim. */
 const REACH = 44;
@@ -27,6 +33,8 @@ export const Controls: React.FC<Props> = ({
   sideways = false,
   desktop = false,
   topInset = 0,
+  insets = NO_INSETS,
+  active = true,
 }) => {
   const { width, height } = useWindowDimensions();
   // Narrow phones: use the edges, so the remote button fits between joystick and bomb.
@@ -39,17 +47,18 @@ export const Controls: React.FC<Props> = ({
   // On a phone the joystick can be used from anywhere in the lower left, also over the board. It
   // stays clear of the top bar, and the buttons lie on top of it.
   const zone = isComputer ? null : {
-    left: 0, bottom: sideways ? -8 : 0, width: width * 0.6,
-    height: Math.min(sideways ? height : height * 0.6, height - topInset - (sideways ? SIDEWAYS_HUD_HEIGHT : HUD_HEIGHT) - 8),
+    left: -insets.left, bottom: -insets.bottom - (sideways ? 8 : 0), width: width * 0.6,
+    height: Math.min(sideways ? height : height * 0.6, height - insets.top - topInset - (sideways ? SIDEWAYS_HUD_HEIGHT : HUD_HEIGHT) - 8),
   };
-  const joystick = useJoystick(stick, zone !== null);
+  const joystick = useJoystick(stick, zone !== null, active, width > height);
   return (
     <>
     {zone && <View testID="stick-zone" style={[styles.zone, zone, noBrowserGestures]} {...joystick.handlers} />}
     <View
       pointerEvents="box-none"
       style={[
-        styles.container, noBrowserGestures, (narrow || sideways) && styles.edges,
+        styles.container, noBrowserGestures, (narrow || sideways || !isComputer) && styles.edges,
+        !narrow && !sideways && !isComputer && styles.wideEdges,
         big && styles.together, desktop && styles.cluster,
       ]}
     >
@@ -118,7 +127,7 @@ const ARROWS: { dir: Direction; glyph: string; style: object }[] = [
  * Virtual joystick. The spot where the thumb lands is the centre; releasing stops the character.
  * With `jumps` the drawing moves to that spot too, and goes back when the thumb is lifted.
  */
-function useJoystick(size: number, jumps: boolean) {
+function useJoystick(size: number, jumps: boolean, active: boolean, turned: boolean) {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const place = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const base = useRef<React.ComponentRef<typeof View>>(null);
@@ -181,7 +190,9 @@ function useJoystick(size: number, jumps: boolean) {
   });
 
   // Turning the phone moves everything, so the old centre means nothing any more.
-  useEffect(() => release.current(), [jumps, size]);
+  useEffect(() => release.current(), [jumps, size, turned]);
+  // Paused or over: the finger may be lifted unseen, so it has to press again.
+  useEffect(() => { if (!active) release.current(); }, [active]);
   // Never leave the character walking when the controls disappear mid-drag.
   useEffect(() => () => setInputDirection(null), []);
 
@@ -227,7 +238,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     width: '100%',
     paddingHorizontal: 24,
-    paddingVertical: 8,
   },
   joystickBase: {
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -243,6 +253,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   edges: { justifyContent: 'space-between', paddingHorizontal: 20 },
+  wideEdges: { paddingHorizontal: 28 }, // where the thumbs are on a tablet
   together: { maxWidth: 440, justifyContent: 'space-between', paddingHorizontal: 20 },
   cluster: { width: 'auto', paddingHorizontal: 0, gap: 26 },
   joystickHitArea: { padding: 10, margin: -10 }, // forgiving at the rim, clear of the remote button

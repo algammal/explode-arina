@@ -6,7 +6,8 @@ import { BORDER_IDS, CHARACTER_KEYS, Dress, HAT_IDS, HATS, OUTFIT_IDS } from '..
 import { CHARACTERS, PLAYABLE } from '../game/config/characters';
 import { LOOK_IDS, MAX_NAME, Settings, VOLUME_IDS } from '../game/engine/Settings';
 import { CharacterSprite } from './CharacterSprite';
-import { BigButton, overlayStyles } from './Overlays';
+import { BigButton, clearOf, overlayStyles } from './Overlays';
+import { useSafeInsets } from './useSafeInsets';
 
 export type SettingsTab = 'Character' | 'Arena' | 'Sound';
 const TABS: SettingsTab[] = ['Character', 'Arena', 'Sound'];
@@ -35,10 +36,11 @@ export const profileOf = (dress: Dress) => CHARACTERS.find(c => c.id === PLAYABL
 export const SettingsPanel: React.FC<Props> = ({ settings, firstTab, onChange, onClose }) => {
   const { width, height } = useWindowDimensions();
   const [tab, setTab] = useState<SettingsTab>(firstTab);
+  const insets = useSafeInsets();
   const wide = width >= 600; // preview beside the choices
   return (
-    <View style={[overlayStyles.dim, styles.dim]}>
-      <View style={[overlayStyles.card, styles.panel, { maxWidth: wide ? 620 : 400, maxHeight: height - 20 }]}>
+    <View style={[overlayStyles.dim, clearOf(insets, 10)]}>
+      <View style={[overlayStyles.card, styles.panel, { maxWidth: wide ? 620 : 400, maxHeight: height - 20 - insets.top - insets.bottom }]}>
         <View style={styles.tabs} accessibilityRole="tablist">
           {TABS.map(t => (
             <Pressable
@@ -180,7 +182,6 @@ const Choice: React.FC<React.PropsWithChildren<{ label: string; chosen: boolean;
 const None: React.FC = () => <Text allowFontScaling={false} style={styles.none}>✕</Text>;
 
 const styles = StyleSheet.create({
-  dim: { padding: 10 },
   panel: { padding: 14, gap: 10 },
   tabs: { flexDirection: 'row', width: '100%', gap: 8 },
   tab: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },

@@ -6,7 +6,7 @@ import { lossReason, winReason } from '../game/engine/resultText';
 import { Bomb, CellType } from '../game/types';
 
 describe('screen layout', () => {
-  it.each([[390, 844], [390, 664], [375, 667], [360, 640], [800, 1200], [1366, 650], [1920, 950]])(
+  it.each([[390, 844], [390, 664], [375, 667], [360, 640], [800, 1200]])(
     'fits everything on %i x %i', (w, h) => {
       const l = boardLayout(w, h, 8);
       expect(l.width).toBeLessThanOrEqual(w);

@@ -10,6 +10,8 @@ import { GameResult, PauseOverlay, ResultOverlay } from './src/components/Overla
 import { Controls } from './src/components/Controls';
 import { isComputer } from './src/components/isComputer';
 import { useGamepad } from './src/components/useGamepad';
+import { useSafeInsets } from './src/components/useSafeInsets';
+import { noBrowserGestures } from './src/components/touch';
 import { useKeyboard } from './src/components/useKeyboard';
 import { HomeScreen, LastMatchResult } from './src/screens/HomeScreen';
 import { createMatchProgress, advanceMatch, MatchProgress } from './src/game/engine/MatchProgress';
@@ -48,7 +50,8 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null); // null = closed
   const settingsOpen = settingsTab !== null;
   const { width, height } = useWindowDimensions();
-  const layout = boardLayout(width, height, TOP_INSET, isComputer);
+  const insets = useSafeInsets();
+  const layout = boardLayout(width - insets.left - insets.right, height - insets.top - insets.bottom, TOP_INSET, isComputer);
 
   const [spritesReady, setSpritesReady] = useState(false);
   const { look, name, dress, sound } = settings ?? DEFAULT_SETTINGS;
@@ -196,7 +199,7 @@ export default function App() {
   });
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, screen === 'GAME' && noBrowserGestures]}>
       {settings && <SpritePreloader dresses={dresses} onReady={setSpritesReady} />}
       {screen === 'HOME' ? (
         <>
@@ -228,9 +231,9 @@ export default function App() {
           </View>
           <View pointerEvents="box-none" style={
             layout.desktop ? [styles.controlsRight, { left: (width + layout.width) / 2 }]
-              : layout.sideways ? styles.controlsBeside : styles.controlsArea
+              : layout.sideways ? [styles.controlsBeside, { left: insets.left, right: insets.right, bottom: 8 + insets.bottom }] : styles.controlsArea
           }>
-            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} />
+            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !ended} />
           </View>
           {paused && <PauseOverlay onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
@@ -251,7 +254,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: TOP_INSET,
   },
-  controlsBeside: { position: 'absolute', left: 0, right: 0, bottom: 8 },
+  controlsBeside: { position: 'absolute' },
   controlsRight: { position: 'absolute', right: 0, top: TOP_INSET, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   controlsArea: {
     flex: 1,

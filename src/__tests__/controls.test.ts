@@ -1,4 +1,4 @@
-import { boardLayout, SIDEWAYS_HUD_HEIGHT } from '../components/boardLayout';
+import { boardLayout, COMPUTER_CONTROLS_HEIGHT, HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from '../components/boardLayout';
 import { isPressed, steerPad } from '../components/gamepad';
 import { CENTERED, steer } from '../components/joystick';
 import { gameState, resetGameState } from '../game/engine/GameState';
@@ -105,7 +105,8 @@ describe('computer layout', () => {
     const l = boardLayout(w, h, 8, true);
     expect(l.desktop).toBe(true);
     expect(l.sideways).toBe(false);
-    expect(l.cellSize).toBeGreaterThan(boardLayout(w, h, 8).cellSize);
+    const stacked = Math.floor((h - 8 - HUD_HEIGHT - COMPUTER_CONTROLS_HEIGHT) / 13);
+    expect(l.cellSize).toBeGreaterThan(stacked);
     expect(l.height + 8).toBeLessThanOrEqual(h);
     expect((w - l.width) / 2).toBeGreaterThanOrEqual(340);
     expect(SIDEWAYS_HUD_HEIGHT).toBeLessThan(l.height);
@@ -115,6 +116,17 @@ describe('computer layout', () => {
     expect(boardLayout(844, 390, 8, true)).toMatchObject({ desktop: false, sideways: true });
   });
   it('phones and tablets never get it', () => expect(boardLayout(1280, 720, 8).desktop).toBe(false));
+});
+
+describe('board size on phones and tablets', () => {
+  it.each([[390, 664, 35], [360, 640, 32], [375, 553, 26], [390, 844, 35], [1180, 820, 62]])('%i x %i', (w, h, cell) => {
+    expect(boardLayout(w, h, 8).cellSize).toBe(cell);
+  });
+  it('a tablet held sideways puts the controls beside the board', () => {
+    const l = boardLayout(1024, 768, 8);
+    expect(l.sideways).toBe(true);
+    expect((1024 - l.width) / 2).toBeGreaterThanOrEqual(200);
+  });
 });
 
 describe('gamepad', () => {

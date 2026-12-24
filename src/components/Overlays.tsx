@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressionState } from '../game/types';
 import { playSound } from '../audio/player';
 import { LevelBar } from './LevelBar';
+import { Insets, useSafeInsets } from './useSafeInsets';
 
 export interface GameResult {
   won: boolean;
@@ -15,8 +16,13 @@ export interface GameResult {
   score: string;
 }
 
+/** Dark all over the screen, with the card itself clear of the notch and the home bar. */
+export const clearOf = (insets: Insets, room: number) => ({
+  paddingTop: insets.top + room, paddingRight: insets.right + room, paddingBottom: insets.bottom + room, paddingLeft: insets.left + room,
+});
+
 export const Dim: React.FC<React.PropsWithChildren> = ({ children }) => (
-  <View style={overlayStyles.dim}>
+  <View style={[overlayStyles.dim, clearOf(useSafeInsets(), 20)]}>
     <View style={overlayStyles.card}>{children}</View>
   </View>
 );
@@ -75,7 +81,7 @@ export const ResultOverlay: React.FC<{
 export const overlayStyles = StyleSheet.create({
   dim: {
     ...StyleSheet.absoluteFill, zIndex: 500, elevation: 50, alignItems: 'center', justifyContent: 'center',
-    padding: 20, backgroundColor: 'rgba(5,3,12,0.82)',
+    backgroundColor: 'rgba(5,3,12,0.82)',
   },
   card: {
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 12, padding: 22, borderRadius: 22,
