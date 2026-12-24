@@ -7,7 +7,7 @@ import { CHARACTERS, PLAYABLE } from '../../src/game/config/characters';
 import { awardXP } from '../../src/game/engine/GameLoop';
 import { awardTrophies, currentChallenge, newCareer, recordGame } from '../../src/game/engine/Career';
 import { CHALLENGES, challengeXp } from '../../src/game/config/goals';
-import { XP_CURVE } from '../../src/game/config';
+import { Ease, easeFor, XP_CURVE } from '../../src/game/config';
 import { advanceMatch, createMatchProgress } from '../../src/game/engine/MatchProgress';
 
 const GAMES = Number(process.env.GAMES ?? 200);
@@ -84,12 +84,12 @@ function think(rand: () => number, carelessness: number) {
   inputState.fallbackDirection = null;
 }
 
-function play(id: string, seed: number, carelessness: number, arena = 'ancient-temple') {
+function play(id: string, seed: number, carelessness: number, arena = 'ancient-temple', ease: Ease = 0) {
   const rand = random(seed);
   Math.random = rand;
   let now = 1_000_000;
   Date.now = () => now;
-  resetGameState(id, arena);
+  resetGameState(id, arena, ease);
   let wasAt = '';
   let idleUntil = 0;
   const start = now;
@@ -139,7 +139,7 @@ it('a whole career: every challenge can be done and level 20 is reached', () => 
         const wanted = currentChallenge(career, gameState.progression.level);
         const text = wanted ? CHALLENGES[wanted - 1].text : '';
         const character = /Boss/.test(text) ? 'boss' : 'ninja', arena = /Cyber/.test(text) ? 'cyber-city' : /Volcanic/.test(text) ? 'volcanic-arena' : 'ancient-temple';
-        const { won } = play(PLAYABLE[character], c * 10_000 + ++games, 0.03, arena);
+        const { won } = play(PLAYABLE[character], c * 10_000 + ++games, 0.03, arena, easeFor(career.gamesWon));
         const { tally, player, endCause } = gameState;
         const { progress, matchWinner } = advanceMatch(match, won ? 'PLAYER' : 'ENEMY');
         matchHits += tally.hits;
@@ -161,4 +161,13 @@ it('a whole career: every challenge can be done and level 20 is reached', () => 
   const middle = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)];
   process.stdout.write('games played when a level is reached: ' + levelAt[0].map((_, i) => `${i + 1}:${middle(levelAt.map(l => l[i]))}`).join(' ') + '\n');
   CHALLENGES.forEach((ch, i) => process.stdout.write(`${String(i + 1).padStart(2)} ${ch.text.padEnd(40)} games needed: middle ${middle(tries.map(t => t[i]))}, worst ${Math.max(...tries.map(t => t[i]))}\n`));
+}, 1_800_000);
+
+it('the first games are easier, most of all for a clumsy player', () => {
+  const won = (carelessness: number, ease: Ease) => Math.round(100 * Array.from({ length: GAMES }, (_, i) => play('shadow-ninja', 900 + i, carelessness, 'ancient-temple', ease)).filter(g => g.won).length / GAMES);
+  for (const carelessness of [0.08, 0.2, 0.35]) {
+    const [normal, gentle, gentlest] = ([0, 1, 2] as const).map(e => won(carelessness, e));
+    process.stdout.write(`careless ${carelessness}: normal bot ${normal}% won, after a first win ${gentle}%, before it ${gentlest}%\n`);
+    if (carelessness > 0.3) expect(gentlest).toBeGreaterThan(normal + 10); // careful players win about the same: they rarely lose to the bot
+  }
 }, 1_800_000);

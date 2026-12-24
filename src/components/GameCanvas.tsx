@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Animated, Image } from 'react-native';
-import { CONFIG } from '../game/config';
+import { CONFIG, Ease } from '../game/config';
+import { Challenge, countOf } from '../game/config/goals';
 import { CellType, Bomb, Explosion, Pickup, PickupType } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
+import { blastTiles } from '../game/engine/blast';
 import { update } from '../game/engine/GameLoop';
 import { ARENAS } from '../game/config/arenas';
 import { Dress } from '../game/assets/characterSprites';
@@ -38,7 +40,10 @@ interface Props {
   look: LookId;
   bomb: BombSkin;
   /** The challenge to do now, shown during the countdown. */
-  challenge: string | null;
+  challenge: Challenge | null;
+  /** Hearts lost in the games of this match before this one. */
+  hitsBefore: number;
+  ease: Ease;
   playerDress: Dress;
   enemyDress: Dress;
   matchProgress: MatchProgress;
@@ -48,10 +53,14 @@ interface Props {
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin, challenge, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin, challenge, hitsBefore, ease, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
   const arenaId = LOOKS[look].arena;
   // Build the new game before the first draw, so the previous one never flashes up.
-  useState(() => resetGameState(characterId, arenaId));
+  useState(() => resetGameState(characterId, arenaId, ease));
+  // Both change when the game ends, while this one is still on the screen.
+  const [goal] = useState({ challenge, hitsBefore });
+  const [learning] = useState(ease > 0);
+  const count = goal.challenge && countOf(goal.challenge, gameState.tally, goal.hitsBefore);
 
   const { cellSize, width: gridPixelWidth, height: gridPixelHeight, hudWidth } = layout;
   const hudBeside = layout.sideways || layout.desktop;
@@ -157,6 +166,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
       <View style={hudBeside && { position: 'absolute', top: 0, left: -hudWidth - 8 }}>
       <HUD
         player={gameState.player}
+        enemy={gameState.enemies[0]}
         progression={gameState.progression}
         matchProgress={matchProgress}
         themeColor={arenaTheme.ambientGlow}
@@ -180,6 +190,14 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
           cell === CellType.EMPTY ? null : (
             <Tile key={`${x}-${y}`} source={cell === CellType.WALL ? LOOKS[look].wall : LOOKS[look].crate} x={x} y={y} cellSize={cellSize} />
           )))}
+
+        {/* Nearly every lost game of a beginner ends in a bomb of their own, so the first games show what will burn */}
+        {learning && [...new Map(gameState.bombs.flatMap(blastTiles).map(t => [`${t.x}-${t.y}`, t])).entries()].map(([id, t]) => (
+          <View
+            key={`burns-${id}`} testID="will-burn" pointerEvents="none"
+            style={{ position: 'absolute', zIndex: 4, left: t.x * cellSize + 1, top: t.y * cellSize + 1, width: cellSize - 2, height: cellSize - 2, borderRadius: cellSize * 0.16, backgroundColor: 'rgba(255,70,40,0.3)', borderWidth: 1.5, borderColor: 'rgba(255,70,40,0.65)' }}
+          />
+        ))}
 
         {/* Pickups */}
         {gameState.pickups.map(pickup => (
@@ -222,7 +240,16 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
             <Text style={[styles.countdownText, { color: arenaTheme.ambientGlow }]}>
               {gameState.countdown > 0 ? gameState.countdown : 'FIGHT!'}
             </Text>
-            {challenge && <Text style={styles.challenge}>🎯 {challenge}</Text>}
+            {goal.challenge && <Text style={styles.challenge}>🎯 {goal.challenge.text}</Text>}
+          </View>
+        )}
+
+        {/* The challenge, counted live, over the top wall where nothing happens */}
+        {count && status !== 'COUNTDOWN' && !showEnding && (
+          <View pointerEvents="none" style={styles.count} accessibilityLabel={`Challenge: ${goal.challenge!.text}, ${count.text}`}>
+            <Text allowFontScaling={false} style={[styles.countText, cellSize < 27 && { fontSize: cellSize * 0.5, lineHeight: cellSize * 0.75 }, count.state === 'done' && { color: '#3ddc97' }, count.state === 'failed' && { color: '#ff7b8f' }]}>
+              🎯 {count.icon} {count.text}{count.state === 'done' ? ' ✓' : count.state === 'failed' ? ' ✗' : ''}
+            </Text>
           </View>
         )}
 
@@ -264,7 +291,8 @@ const Marker: React.FC<{ label: string; color: string; at: { x: number; y: numbe
 const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: number }> = ({ bomb, art, cellSize, now }) => {
   const placedAt = useRef(now).current;
   const left = bomb.timer / CONFIG.BOMB_TIMER;
-  const picture = left < 0.33 ? art.hot : left < 0.66 ? art.warm : art.calm;
+  const lampOn = now % 500 < 250;
+  const picture = bomb.controlled ? art.remote : left < 0.33 ? art.hot : left < 0.66 ? art.warm : art.calm;
   const spark = cellSize * (0.2 + 0.07 * Math.sin(now / 45));
   return (
     <View
@@ -275,13 +303,17 @@ const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: numb
       }}
     >
       <Picture source={picture} size={cellSize} />
-      {/* The burning end of the fuse, at 41,9 in the 48-unit drawing */}
-      <View
-        style={{
-          position: 'absolute', width: spark, height: spark, borderRadius: spark / 2, backgroundColor: '#fff3a0', opacity: 0.85,
-          left: cellSize * 41 / 48 - spark / 2, top: cellSize * 9 / 48 - spark / 2,
-        }}
-      />
+      {/* The burning end of the fuse, at 41,9 in the 48-unit drawing, or the lamp of a remote bomb, at 41,7 */}
+      {!bomb.controlled ? (
+        <View
+          style={{
+            position: 'absolute', width: spark, height: spark, borderRadius: spark / 2, backgroundColor: '#fff3a0', opacity: 0.85,
+            left: cellSize * 41 / 48 - spark / 2, top: cellSize * 9 / 48 - spark / 2,
+          }}
+        />
+      ) : lampOn && (
+        <View style={{ position: 'absolute', width: cellSize / 5, height: cellSize / 5, borderRadius: cellSize / 10, backgroundColor: '#ff3b4e', left: cellSize * 41 / 48 - cellSize / 10, top: cellSize * 7 / 48 - cellSize / 10 }} />
+      )}
     </View>
   );
 };
@@ -375,6 +407,8 @@ const styles = StyleSheet.create({
     textShadowRadius: 12,
   },
   challenge: { color: '#fff', fontSize: 16, fontWeight: '800', textAlign: 'center', paddingHorizontal: 20, lineHeight: 22 },
+  count: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center', zIndex: 60 },
+  countText: { color: '#fff', fontSize: 14, lineHeight: 20, fontWeight: '900', paddingHorizontal: 9, borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(20,15,34,0.82)' },
   marker: { position: 'absolute', alignItems: 'center', zIndex: 210 },
   markerArrow: { fontSize: 14, lineHeight: 15 },
   markerText: { color: '#1d1a33', fontSize: 12, fontWeight: '900', letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },

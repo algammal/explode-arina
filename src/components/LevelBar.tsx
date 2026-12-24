@@ -3,8 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ProgressionState } from '../game/types';
 import { XP_CURVE } from '../game/config';
 
-/** Level number with an XP bar. Fills the width it is given. */
-export const LevelBar: React.FC<{ progression: ProgressionState; color: string }> = ({ progression, color }) => {
+/** Level number with an XP bar; `short` leaves out the points. Fills the width it is given. */
+export const LevelBar: React.FC<{ progression: ProgressionState; color: string; short?: boolean }> = ({ progression, color, short }) => {
   const { level, xp, xpToNext } = progression;
   const maxed = level >= XP_CURVE.length;
   const percent = maxed ? 100 : Math.min(100, (xp / xpToNext) * 100);
@@ -13,7 +13,7 @@ export const LevelBar: React.FC<{ progression: ProgressionState; color: string }
       <Text allowFontScaling={false} style={[styles.level, { color }]}>LV {level}</Text>
       <View style={styles.bar}>
         <View style={[styles.fill, { width: `${percent}%`, backgroundColor: color }]} />
-        <Text allowFontScaling={false} numberOfLines={1} style={styles.xp}>{maxed ? 'MAX' : `${xp} / ${xpToNext} XP`}</Text>
+        <Text allowFontScaling={false} numberOfLines={1} style={styles.xp}>{maxed ? 'MAX' : short ? '' : `${xp} / ${xpToNext} XP`}</Text>
       </View>
     </View>
   );

@@ -19,6 +19,16 @@ export const CONFIG = {
   AI_PATH_REFRESH_MS: 600,   // how often AI recalculates path
 } as const;
 
+// ─── The bot ──────────────────────────────────────────────────────────────────
+/** 0 is the normal bot. A player who has hardly won yet meets a slower one that is late to run from a bomb, with a heart less before the very first win. */
+export type Ease = 0 | 1 | 2;
+export const BOT: Record<Ease, { hearts: number; speedFactor: number; bombCooldownMs: number; reactionMs: number }> = {
+  0: { hearts: 3, speedFactor: CONFIG.ENEMY_SPEED_FACTOR, bombCooldownMs: CONFIG.ENEMY_BOMB_COOLDOWN, reactionMs: 0 },
+  1: { hearts: 3, speedFactor: 0.58, bombCooldownMs: 5000, reactionMs: 450 },
+  2: { hearts: 2, speedFactor: 0.45, bombCooldownMs: 7000, reactionMs: 1000 },
+};
+export const easeFor = (gamesWon: number): Ease => (gamesWon === 0 ? 2 : gamesWon < 3 ? 1 : 0);
+
 // ─── Pickup Drop Rates (must sum ≤ 1.0; remainder = nothing) ─────────────────
 export const PICKUP_RATES = {
   EXTRA_LIFE:   0.05,

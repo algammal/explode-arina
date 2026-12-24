@@ -1,6 +1,6 @@
 import { GameState, CellType, Player, Enemy, ProgressionState } from '../types';
 import { CONFIG } from '../config';
-import { XP_CURVE } from '../config';
+import { BOT, Ease, XP_CURVE } from '../config';
 import { ARENAS, DEFAULT_ARENA_ID } from '../config/arenas';
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from '../config/characters';
 
@@ -74,7 +74,8 @@ function buildPlayer(characterId: string): Player {
   };
 }
 
-function buildEnemy(): Enemy {
+function buildEnemy(ease: Ease): Enemy {
+  const { hearts, speedFactor, bombCooldownMs, reactionMs } = BOT[ease];
   const { GRID_WIDTH: W, GRID_HEIGHT: H } = CONFIG;
   return {
     id: 'enemy-1',
@@ -83,15 +84,18 @@ function buildEnemy(): Enemy {
     movingDirection: null,
     facingDirection: 'UP',
     isDead: false,
-    health: 3,
-    maxHealth: 3,
+    health: hearts,
+    maxHealth: hearts,
     invulnerableUntil: 0,
-    speed: CONFIG.MOVEMENT_SPEED * CONFIG.ENEMY_SPEED_FACTOR,
+    speed: CONFIG.MOVEMENT_SPEED * speedFactor,
     maxBombs: 1,
     activeBombs: 0,
     bombRange: 1,
     animState: 'idle',
     lastBombTime: 0,
+    bombCooldownMs,
+    reactionMs,
+    noticesAt: null,
     stuckCounter: 0,
     lastPosition: { x: W - 2, y: H - 2 },
     pathTarget: null,
@@ -104,13 +108,14 @@ function buildEnemy(): Enemy {
 export function createInitialState(
   characterId = DEFAULT_CHARACTER_ID,
   arenaId = DEFAULT_ARENA_ID,
+  ease: Ease = 0,
 ): GameState {
   return {
     status: 'COUNTDOWN',
     arena: buildArena(arenaId),
     arenaId,
     player: buildPlayer(characterId),
-    enemies: [buildEnemy()],
+    enemies: [buildEnemy(ease)],
     bombs: [],
     explosions: [],
     pickups: [],
@@ -128,10 +133,11 @@ export function createInitialState(
 
 export const gameState: GameState = createInitialState();
 
-export function resetGameState(characterId?: string, arenaId?: string) {
+export function resetGameState(characterId?: string, arenaId?: string, ease?: Ease) {
   const next = createInitialState(
     characterId ?? gameState.player.characterId,
     arenaId ?? gameState.arenaId,
+    ease,
   );
   // Carry progression across matches
   next.progression = { ...gameState.progression, pendingLevelUp: false, xpEarnedThisMatch: 0 };

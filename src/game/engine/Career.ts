@@ -119,6 +119,9 @@ export function recordGame(career: Career, game: GameFacts, level: number): { ca
   return { career: next, challenge };
 }
 
+/** Leaving a match that has begun loses it, so it ends a winning streak. */
+export const leaveMatch = (career: Career): Career => ({ ...career, streak: 0 });
+
 /** Trophies earned since the last look, already added to the career. */
 export function awardTrophies(career: Career, level: number): { career: Career; trophies: string[] } {
   const trophies = TROPHIES.filter(t => !career.trophies.includes(t.id) && t.have(career, level) >= t.goal).map(t => t.id);

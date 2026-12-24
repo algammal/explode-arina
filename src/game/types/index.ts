@@ -59,6 +59,9 @@ export interface Enemy extends Entity {
   // AI internal state
   aiState: AIState;
   lastBombTime: number;    // timestamp ms
+  bombCooldownMs: number;
+  reactionMs: number;      // how long it takes to notice a new danger
+  noticesAt: number | null;
   stuckCounter: number;
   lastPosition: GridPosition;
   pathTarget: GridPosition | null;

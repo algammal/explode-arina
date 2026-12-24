@@ -82,6 +82,13 @@ for (const [skin, [own, ring, sign]] of [['', []], ...Object.entries(SIGNS)]) fo
     <path d="M8-12Q12-21 17-18" stroke="${LINE}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M8-12Q12-21 17-18" stroke="#e8c48a" stroke-width="2.500" fill="none" stroke-linecap="round"/>
     <circle r="16.500" fill="${body}" stroke="${LINE}" stroke-width="3"/>${extra || `<circle cx="-6" cy="-6" r="4.500" fill="${light}" opacity=".9"/>`}
     <circle cx="17" cy="-18" r="6" fill="#ff7a1a"/><circle cx="17" cy="-18" r="3" fill="#ffe14a"/></g>`);
+  // Waits for the BOOM button: an aerial with a lamp instead of a fuse, and a striped warning ring.
+  if (name === 'calm') await save(`bomb-${skin && `${skin}-`}remote`, `<g transform="translate(24 27)"><ellipse cy="16" rx="16" ry="4.500" fill="${LINE}" opacity=".25"/>
+    <path d="M8-11L16-20" stroke="${LINE}" stroke-width="6" stroke-linecap="round"/><path d="M8-11L16-20" stroke="#cfd6e6" stroke-width="2.500" stroke-linecap="round"/>
+    <circle r="16.500" fill="${body}" stroke="${LINE}" stroke-width="3"/>
+    <circle r="13.200" fill="none" stroke="#ffd23f" stroke-width="4.500"/><circle r="13.200" fill="none" stroke="${LINE}" stroke-width="4.500" stroke-dasharray="5.180 5.180"/>
+    <g transform="scale(.72)">${sign ?? `<path d="M-7 3a7 7 0 0 1 0-8M7 3a7 7 0 0 0 0-8" stroke="#fff" stroke-width="2.600" fill="none" stroke-linecap="round"/><circle cy="-1" r="3" fill="#fff"/>`}</g>
+    <circle cx="17" cy="-20" r="5" fill="#7a1420" stroke="${LINE}" stroke-width="2"/></g>`);
 }
 
 // ── Blast: one picture for every way it can join its neighbours (up 1, right 2, down 4, left 8) ──

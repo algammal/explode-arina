@@ -6,10 +6,14 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     setItem: async (k: string, v: string) => { store.set(k, v); },
   },
 }));
-import { awardTrophies, Career, currentChallenge, GameFacts, loadCareer, newCareer, recordGame, saveCareer } from '../game/engine/Career';
-import { CHALLENGES, TROPHIES } from '../game/config/goals';
+import { awardTrophies, Career, currentChallenge, GameFacts, leaveMatch, loadCareer, newCareer, recordGame, saveCareer } from '../game/engine/Career';
+import { CHALLENGES, countOf, TROPHIES } from '../game/config/goals';
 import { allowed, lockedUntil, UNLOCKS } from '../game/config/unlocks';
-import { XP_CURVE } from '../game/config';
+import { BOT, CONFIG, easeFor, XP_CURVE } from '../game/config';
+import { gameState, resetGameState } from '../game/engine/GameState';
+import { update } from '../game/engine/GameLoop';
+import { blastTiles } from '../game/engine/blast';
+import { Bomb, CellType } from '../game/types';
 import { ARENAS } from '../game/config/arenas';
 import { CHARACTER_KEYS, HATS } from '../game/assets/characterSprites';
 import { BOMBS, LOOKS } from '../game/assets/boardArt';
@@ -129,4 +133,53 @@ it('counts and gives each trophy once', () => {
   while (career.games < 49) play({});
   expect(play({})).toEqual(['games']);
   expect(career.trophies).toHaveLength(12);
+});
+
+it('leaving a match ends the streak and nothing else', () => {
+  const before = { ...newCareer(), streak: 3, bestStreak: 4, games: 9, trophies: ['first-game'] };
+  expect(leaveMatch(before)).toEqual({ ...before, streak: 0 });
+});
+
+it('the counter on the board agrees with the challenge itself', () => {
+  const at = (n: number, tally: object, before = 0) => countOf(CHALLENGES[n - 1], { crates: 0, pickups: 0, bombs: 0, hits: 0, ms: 0, ...tally }, before);
+  expect(at(1, {})).toBeNull();
+  expect(at(2, { crates: 9 })).toMatchObject({ text: '9/10', state: 'open' });
+  expect(at(2, { crates: 12 })).toMatchObject({ text: '10/10', state: 'done' });
+  expect(at(4, { hits: 1 })).toMatchObject({ state: 'failed' });
+  expect(at(7, { ms: 59_900 })).toMatchObject({ text: '59/60', state: 'open' });
+  expect(at(7, { ms: 60_000 })).toMatchObject({ state: 'failed' });
+  expect(at(12, { bombs: 15 })).toMatchObject({ text: '15/15', state: 'open' });
+  expect(at(20, { hits: 1 })).toMatchObject({ state: 'open' });
+  expect(at(20, { hits: 1 }, 1)).toMatchObject({ text: '2/1', state: 'failed' });
+  // A lost counter is a lost challenge, and a full one a done one, for every challenge that has one.
+  CHALLENGES.forEach((c, i) => {
+    for (let n = 0; n < 70; n++) {
+      const tally = { crates: n, pickups: n, bombs: n, hits: n, ms: n * 1000 };
+      const count = countOf(c, tally, 0);
+      if (count) expect([i + 1, n, count.state === 'failed']).toEqual([i + 1, n, !c.met(game({ ...tally, seconds: n, matchWon: true, matchHits: n })) && count.state !== 'open']);
+      if (count?.state === 'done') expect(c.met(game({ ...tally, won: false }))).toBe(true);
+    }
+  });
+});
+
+it('the bot is gentler until the player has won, and the normal one never changes', () => {
+  expect([0, 1, 2, 3, 50].map(easeFor)).toEqual([2, 1, 1, 0, 0]);
+  expect(BOT[0]).toEqual({ hearts: 3, speedFactor: CONFIG.ENEMY_SPEED_FACTOR, bombCooldownMs: CONFIG.ENEMY_BOMB_COOLDOWN, reactionMs: 0 });
+  resetGameState('shadow-ninja', 'ancient-temple', 2);
+  expect(gameState.enemies[0]).toMatchObject({ health: 2, maxHealth: 2 });
+  resetGameState('shadow-ninja', 'ancient-temple');
+  expect(gameState.enemies[0]).toMatchObject({ health: 3, reactionMs: 0 });
+});
+
+it('the tinted tiles are exactly the ones that burn', () => {
+  for (let i = 0; i < 40; i++) {
+    resetGameState('shadow-ninja', 'ancient-temple');
+    Object.assign(gameState, { status: 'PLAYING' });
+    const free = gameState.arena.flatMap((row, y) => row.flatMap((cell, x) => (cell === CellType.EMPTY ? [{ x, y }] : [])));
+    const bomb: Bomb = { id: 'b', position: free[i % free.length], timer: 1, explosionRange: 1 + (i % 4), owner: 'enemy', ownerId: '', controlled: false };
+    gameState.bombs.push(bomb);
+    const told = blastTiles(bomb).map(t => `${t.x},${t.y}`).sort();
+    update(16);
+    expect(gameState.explosions.map(e => `${e.position.x},${e.position.y}`).sort()).toEqual(told);
+  }
 });

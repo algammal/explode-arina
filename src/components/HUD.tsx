@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, View, Text, StyleSheet, TextProps } from 'react-native';
-import { Player, ProgressionState } from '../game/types';
+import { Enemy, Player, ProgressionState } from '../game/types';
 import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
 import { playSound } from '../audio/player';
 import { RemoteIcon } from './RemoteIcon';
@@ -10,6 +10,7 @@ import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
 interface Props {
   player: Player;
+  enemy: Enemy;
   progression: ProgressionState;
   matchProgress: MatchProgress;
   themeColor?: string;
@@ -20,14 +21,15 @@ interface Props {
 }
 
 const HEART = '❤️';
+const ENEMY_HEART = '💜';
 const EMPTY_HEART = '🖤';
 const ENEMY_COLOR = '#ff4d6d';
 const ROUND_WINS_TO_CLINCH = 2;
 
-export const HUD: React.FC<Props> = ({ player, progression, matchProgress, themeColor = '#00d4ff', width, sideways, onPause }) => {
-  const hearts = Array.from({ length: player.maxHealth }, (_, i) =>
-    i < player.health ? HEART : EMPTY_HEART,
-  );
+export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchProgress, themeColor = '#00d4ff', width, sideways, onPause }) => {
+  const heartsOf = ({ health, maxHealth }: { health: number; maxHealth: number }, full: string) =>
+    Array.from({ length: maxHealth }, (_, i) => (i < health ? full : EMPTY_HEART)).join('');
+  const small = width < 250;
   const isSuddenDeath = matchProgress.leg === 3;
   const gameInRound = matchProgress.legScore.playerWins + matchProgress.legScore.enemyWins + 1;
 
@@ -45,11 +47,12 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
   );
   const badge = (
     <Label style={[styles.roundBadgeText, isSuddenDeath && styles.suddenDeathText]}>
-      {isSuddenDeath ? '⚔ SUDDEN DEATH' : `ROUND ${matchProgress.leg} · GAME ${gameInRound}`}
+      {isSuddenDeath ? !sideways && width < 335 ? '⚔ DECIDER' : '⚔ SUDDEN DEATH' : `${!sideways && width < 335 ? 'R' : 'ROUND '}${matchProgress.leg} · GAME ${gameInRound}`}
     </Label>
   );
-  const health = <Label style={styles.hearts}>{hearts.join(sideways ? '' : ' ')}</Label>;
-  const level = <LevelBar progression={progression} color={themeColor} />;
+  const health = <Label accessibilityLabel={`Your hearts: ${player.health} of ${player.maxHealth}`} style={[styles.hearts, small && styles.smallHearts]}>{heartsOf(player, HEART)}</Label>;
+  const foeHealth = <Label accessibilityLabel={`Enemy hearts: ${foe.health} of ${foe.maxHealth}`} style={[styles.hearts, small && styles.smallHearts]}>{heartsOf(foe, ENEMY_HEART)}</Label>;
+  const level = <LevelBar progression={progression} color={themeColor} short={!sideways && width < 420} />;
   const pause = (
     <Pressable
       onPress={() => { playSound('click'); onPause(); }}
@@ -79,7 +82,7 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
   if (sideways) {
     return (
       <View style={[styles.wrapper, styles.sideways, { width }]}>
-        <View style={styles.line}>{health}{pause}</View>
+        <View style={styles.line}>{health}{foeHealth}{pause}</View>
         <View style={styles.line}>{badge}</View>
         <View style={styles.line}>{you}{enemy}</View>
         <View style={styles.line}>{level}</View>
@@ -91,7 +94,7 @@ export const HUD: React.FC<Props> = ({ player, progression, matchProgress, theme
   return (
     <View style={[styles.wrapper, { width }]}>
       <View style={styles.line}>{you}{badge}{enemy}</View>
-      <View style={styles.line}>{health}{level}{pause}</View>
+      <View style={styles.line}>{health}{level}{foeHealth}{pause}</View>
       <View style={styles.line}>{pills}{extras}</View>
     </View>
   );
@@ -147,7 +150,8 @@ const styles = StyleSheet.create({
   pip: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   roundBadgeText: { color: '#fff', fontSize: 14, lineHeight: 18, fontWeight: '900', letterSpacing: 0.5 },
   suddenDeathText: { color: '#ff4d6d' },
-  hearts: { fontSize: 19, lineHeight: 26 },
+  hearts: { fontSize: 17, lineHeight: 26 },
+  smallHearts: { fontSize: 13 },
   pauseBtn: {
     width: 36, height: 28, borderRadius: 8, flexDirection: 'row', gap: 5,
     alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)',

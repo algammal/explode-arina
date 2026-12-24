@@ -10,6 +10,7 @@ import { LegScore } from '../game/engine/MatchProgress';
 
 export interface LastMatchResult {
   won: boolean;
+  left?: boolean;
   leg: 1 | 2 | 3;
   legScore: LegScore;
 }
@@ -80,9 +81,9 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         <View style={[styles.resultBanner, veryLow && styles.resultLow, lastResult.won ? styles.resultWon : styles.resultLost]}>
           <Text style={styles.resultEmoji}>{lastResult.won ? '🏆' : '💀'}</Text>
           <View>
-            <Text style={styles.resultText}>{lastResult.won ? 'YOU WON THE MATCH!' : 'YOU LOST THE MATCH'}</Text>
+            <Text style={styles.resultText}>{lastResult.won ? 'YOU WON THE MATCH!' : lastResult.left ? 'YOU LEFT THE MATCH' : 'YOU LOST THE MATCH'}</Text>
             <Text style={styles.resultSub}>
-              Round {lastResult.leg} · {lastResult.legScore.playerWins} - {lastResult.legScore.enemyWins}
+              {lastResult.left ? 'It counts as a loss' : `Round ${lastResult.leg} · ${lastResult.legScore.playerWins} - ${lastResult.legScore.enemyWins}`}
             </Text>
           </View>
         </View>

@@ -53,8 +53,10 @@ export const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: b
 };
 
 export const PauseOverlay: React.FC<{
+  /** Leaving now is a lost match. */
+  costly: boolean;
   onResume: () => void; onExit: () => void; sound: boolean; onToggleSound: () => void;
-}> = ({ onResume, onExit, sound, onToggleSound }) => (
+}> = ({ costly, onResume, onExit, sound, onToggleSound }) => (
   <Dim>
     <Text style={overlayStyles.title}>PAUSED</Text>
     <BigButton label="▶  RESUME" onPress={onResume} />
@@ -62,7 +64,7 @@ export const PauseOverlay: React.FC<{
       <View style={{ flex: 1 }}><BigButton label={sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'} onPress={onToggleSound} quiet /></View>
       <View style={{ flex: 1 }}><BigButton label="EXIT MATCH" onPress={onExit} quiet /></View>
     </View>
-    <Text style={overlayStyles.small}>If you exit, this match won't count as a win or a loss. You keep your XP.</Text>
+    <Text style={overlayStyles.small}>{costly ? 'If you exit now, you lose this match. You keep your XP.' : 'The match has not begun, so you can exit freely.'}</Text>
   </Dim>
 );
 

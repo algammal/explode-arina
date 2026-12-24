@@ -43,32 +43,37 @@ export const LOOKS: Record<LookId, Look> = {
   },
 };
 
-export interface BombArt { calm: number; warm: number; hot: number }
+export interface BombArt { calm: number; warm: number; hot: number; /** Waits for the remote. */ remote: number }
 export const BOMBS: Record<BombSkin, BombArt> = {
   classic: {
     calm: require('../../../assets/art/bomb-calm.webp'),
     warm: require('../../../assets/art/bomb-warm.webp'),
     hot: require('../../../assets/art/bomb-hot.webp'),
+    remote: require('../../../assets/art/bomb-remote.webp'),
   },
   ice: {
     calm: require('../../../assets/art/bomb-ice-calm.webp'),
     warm: require('../../../assets/art/bomb-ice-warm.webp'),
     hot: require('../../../assets/art/bomb-ice-hot.webp'),
+    remote: require('../../../assets/art/bomb-ice-remote.webp'),
   },
   gold: {
     calm: require('../../../assets/art/bomb-gold-calm.webp'),
     warm: require('../../../assets/art/bomb-gold-warm.webp'),
     hot: require('../../../assets/art/bomb-gold-hot.webp'),
+    remote: require('../../../assets/art/bomb-gold-remote.webp'),
   },
   neon: {
     calm: require('../../../assets/art/bomb-neon-calm.webp'),
     warm: require('../../../assets/art/bomb-neon-warm.webp'),
     hot: require('../../../assets/art/bomb-neon-hot.webp'),
+    remote: require('../../../assets/art/bomb-neon-remote.webp'),
   },
   rainbow: {
     calm: require('../../../assets/art/bomb-rainbow-calm.webp'),
     warm: require('../../../assets/art/bomb-rainbow-warm.webp'),
     hot: require('../../../assets/art/bomb-rainbow-hot.webp'),
+    remote: require('../../../assets/art/bomb-rainbow-remote.webp'),
   },
 };
 

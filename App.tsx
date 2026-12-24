@@ -27,8 +27,9 @@ import { PLAYABLE } from './src/game/config/characters';
 import { ProgressPanel } from './src/components/ProgressPanel';
 import { allowed, lockedUntil, UNLOCKS } from './src/game/config/unlocks';
 import { CHALLENGES, challengeXp, TROPHIES } from './src/game/config/goals';
-import { awardTrophies, Career, currentChallenge, loadCareer, recordGame, saveCareer } from './src/game/engine/Career';
+import { awardTrophies, Career, currentChallenge, leaveMatch, loadCareer, recordGame, saveCareer } from './src/game/engine/Career';
 import { awardXP } from './src/game/engine/GameLoop';
+import { easeFor } from './src/game/config';
 import { SettingsPanel, SettingsTab } from './src/components/SettingsPanel';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
@@ -36,6 +37,9 @@ type AppScreen = 'HOME' | 'GAME';
 
 // Android draws the app under its status bar; keep the top bar below it.
 const TOP_INSET = Platform.OS === 'android' ? (NativeStatusBar.currentHeight ?? 24) : 8;
+
+/** Leaving during the very first countdown costs nothing. */
+const matchBegun = (progress: MatchProgress) => progress.roundNumber > 1 || gameState.tally.ms > 0;
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('HOME');
@@ -129,10 +133,17 @@ export default function App() {
 
   const exitMatch = useCallback(() => {
     resume();
+    if (matchBegun(matchProgress)) {
+      recordMatchResult(false).then(setStats);
+      setLastResult({ won: false, left: true, leg: matchProgress.leg, legScore: matchProgress.legScore });
+      const now = leaveMatch(latestCareer.current!);
+      setCareer(now);
+      saveCareer(now);
+    }
     saveProgress(gameState.progression);
     setProgression({ ...gameState.progression });
     setScreen('HOME');
-  }, [resume]);
+  }, [resume, matchProgress]);
 
   // Pause by itself when the player leaves the app or the browser tab, and on Android's back button.
   useEffect(() => {
@@ -269,7 +280,9 @@ export default function App() {
               characterId={PLAYABLE[dress.character]}
               look={look}
               bomb={bomb}
-              challenge={challenge}
+              challenge={number ? CHALLENGES[number - 1] : null}
+              hitsBefore={matchHits.current}
+              ease={easeFor(career?.gamesWon ?? 0)}
               playerDress={dress}
               enemyDress={enemyDress}
               matchProgress={matchProgress}
@@ -285,7 +298,7 @@ export default function App() {
           }>
             <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !ended} />
           </View>
-          {paused && <PauseOverlay onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
+          {paused && <PauseOverlay costly={matchBegun(matchProgress)} onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
         </>
       )}

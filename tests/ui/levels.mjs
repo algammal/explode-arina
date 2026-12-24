@@ -137,9 +137,47 @@ try {
     await page.context().close();
   }
 
+  // The top bar, the counter, the remote bomb, the tinted tiles and leaving
+  for (const [name, ...size] of [...sizes, ['narrow', 280, 653], ['tablet', 768, 1024]]) {
+    const page = await open(size, { 'bomb-duel:progress': { level: 2, xp: 0 }, 'bomb-duel:career': { veteran: false, seenLevel: 2, challenges: 1, streak: 2, games: 1, gamesWon: 1 }, 'bomb-duel:settings': { dress: { character: 'knight' } } });
+    await page.getByText('▶  START').click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByText(/exit freely/).waitFor();
+    await page.getByRole('button', { name: 'EXIT MATCH' }).click();
+    assert.equal(await page.getByText('YOU LEFT THE MATCH').count(), 0, 'nothing was played yet');
+    await page.getByText('▶  START').click();
+    await playing(page);
+    await page.evaluate(() => {
+      Object.assign(game.enemies[0], { speed: 0, maxBombs: 0, health: 2 });
+      game.tally.crates = 7;
+      for (const [x, y] of [[3, 1], [4, 1], [5, 1], [3, 2], [3, 3]]) game.arena[y][x] = 0;
+      game.bombs.push(...[[3, 1, true], [3, 3, false]].map(([x, y, controlled], i) => ({ id: `r${i}`, position: { x, y }, timer: 2900, controlled, owner: 'player', ownerId: '', explosionRange: 1 })));
+    });
+    await page.waitForTimeout(150);
+    await page.getByText('🎯 📦 7/10').waitFor();
+    assert.equal(await page.getByLabel('Enemy hearts: 2 of 3').innerText(), '💜💜🖤');
+    for (const what of [/^Your hearts/, /^Enemy hearts/]) {
+      const label = page.getByLabel(what);
+      await inside(page, label, String(what));
+      assert.ok(await label.evaluate(e => e.scrollWidth <= e.clientWidth + 1), `${name}: ${what} is cut off`);
+    }
+    assert.ok(await page.getByTestId('will-burn').count() >= 7, 'the first games show what will burn');
+    assert.match(await page.evaluate(() => [...document.images].map(i => i.src).join(' ')), /bomb-remote/);
+    await shot(page, `${name}-bar`);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByText(/you lose this match/).waitFor();
+    await page.getByRole('button', { name: 'EXIT MATCH' }).click();
+    await page.getByText('YOU LEFT THE MATCH').waitFor();
+    await shot(page, `${name}-left`);
+    assert.equal((await saved(page, 'lifetime-stats')).matchesLost, 1);
+    assert.equal((await saved(page, 'career')).streak, 0);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+  }
+
   // Everything unlocked, everything worn, in both new arenas
   for (const [look, bomb] of [['Cyber City', 'Neon bomb'], ['Volcanic Arena', 'Rainbow bomb']]) {
-    const page = await open([390, 664], { 'bomb-duel:progress': { level: 20, xp: 9999 } });
+    const page = await open([390, 664], { 'bomb-duel:progress': { level: 20, xp: 9999 }, 'bomb-duel:career': { veteran: true, gamesWon: 9, seenLevel: 20 } });
     await page.getByRole('button', { name: 'My character' }).click();
     for (const what of ['Granite Boss', 'Shadow', 'Star', 'Rainbow border']) await page.getByRole('radio', { name: what, exact: true }).click();
     await shot(page, `top-${bomb}-dress`);
@@ -155,6 +193,7 @@ try {
     });
     await page.waitForTimeout(150);
     await shot(page, `top-${bomb}-game`);
+    assert.equal(await page.getByTestId('will-burn').count(), 0, 'only in the first games');
     const pictures = await page.evaluate(() => [...document.querySelectorAll('img')].map(i => i.src).join(' '));
     for (const part of [look === 'Cyber City' ? 'wall-cyber' : 'wall-volcano', bomb === 'Neon bomb' ? 'neon' : 'rainbow', 'shadow']) assert.ok(pictures.includes(part), part);
     assert.deepEqual(page.errors, []);

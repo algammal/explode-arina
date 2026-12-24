@@ -190,7 +190,19 @@ export function tickAI(enemy: Enemy, now: number): void {
 
   // ── State transitions ──────────────────────────────────────────────────────
   const canBomb = enemy.activeBombs < enemy.maxBombs &&
-    (now - enemy.lastBombTime) > CONFIG.ENEMY_BOMB_COOLDOWN;
+    (now - enemy.lastBombTime) > enemy.bombCooldownMs;
+
+  if (!inDanger) {
+    enemy.noticesAt = null;
+  } else if (enemy.aiState !== 'ESCAPE' && enemy.aiState !== 'AVOID_EXPLOSION') {
+    // A gentle bot stands there for a moment first. From its own bomb it runs at once.
+    enemy.noticesAt ??= now + enemy.reactionMs;
+    if (now < enemy.noticesAt) {
+      enemy.movingDirection = null;
+      enemy.animState = 'idle';
+      return;
+    }
+  }
 
   if (inDanger) {
     enemy.aiState = 'AVOID_EXPLOSION';
