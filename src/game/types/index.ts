@@ -126,6 +126,25 @@ export interface Tally {
   ms: number;
 }
 
+// ─── Solo run ─────────────────────────────────────────────────────────────────
+
+export interface SoloFoe {
+  hearts: number;
+  speedFactor: number;
+  bombCooldownMs: number;
+  reactionMs: number;
+  bombRange: number;
+}
+
+/** One short stage of a solo run. */
+export interface SoloStage {
+  goal: 'knockout' | 'crates' | 'pickups' | 'survive';
+  need: number;
+  limitMs: number;
+  foes: SoloFoe[];
+  boss?: boolean;
+}
+
 // ─── Root game state ──────────────────────────────────────────────────────────
 
 export type GameStatus = 'PLAYING' | 'GAME_OVER' | 'VICTORY' | 'COUNTDOWN';
@@ -146,6 +165,8 @@ export interface GameState {
   lastPickup: { type: PickupType; id: string } | null; // last one the player collected
   screenShake: number;    // ms remaining
   tally: Tally;
+  /** Set in a solo run: the goal and time limit then decide the game. */
+  solo: SoloStage | null;
 }
 
 // ─── Gift box (architecture placeholder for future shop) ─────────────────────

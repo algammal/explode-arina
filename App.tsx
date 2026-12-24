@@ -24,14 +24,16 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings, VOLUMES } from 
 import { playSound, prepareSounds, setVolume } from './src/audio/player';
 import { plainDress } from './src/game/assets/characterSprites';
 import { PLAYABLE } from './src/game/config/characters';
-import { xpParts } from './src/game/engine/xpParts';
+import { soloXpParts, xpParts } from './src/game/engine/xpParts';
 import { HelpPanel } from './src/components/HelpPanel';
+import { SoloBreak, SoloEnd, SoloPanel, SoloResult } from './src/components/SoloPanels';
+import { afterStage, loadRecord, newRun, NO_RECORD, offers, openTiers, saveRecord, SoloRecord, SoloRun, StageEnd, STAGES, TIERS, Upgrade, withRun, withUpgrade } from './src/game/engine/Solo';
 import { ProgressPanel } from './src/components/ProgressPanel';
 import { allowed, lockedUntil, UNLOCKS } from './src/game/config/unlocks';
 import { CHALLENGES, challengeXp, TROPHIES } from './src/game/config/goals';
 import { awardTrophies, Career, currentChallenge, leaveMatch, loadCareer, recordGame, saveCareer } from './src/game/engine/Career';
 import { awardXP } from './src/game/engine/GameLoop';
-import { easeFor } from './src/game/config';
+import { easeFor, XP_AWARDS } from './src/game/config';
 import { SettingsPanel, SettingsTab } from './src/components/SettingsPanel';
 import { loadStats, recordMatchResult, LifetimeStats } from './src/game/engine/Stats';
 
@@ -61,7 +63,13 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null); // null = closed
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const panelOpen = settingsTab !== null || progressOpen || helpOpen;
+  const [soloOpen, setSoloOpen] = useState(false);
+  const panelOpen = settingsTab !== null || progressOpen || helpOpen || soloOpen;
+  const [record, setRecord] = useState<SoloRecord>(NO_RECORD);
+  const [tier, setTier] = useState(1);
+  const [soloWanted, setSoloWanted] = useState(false); // then the boss is loaded too
+  const [run, setRun] = useState<SoloRun | null>(null); // null in a normal match
+  const [stageCard, setStageCard] = useState<{ end: StageEnd; points: number; offers: Upgrade[]; result: SoloResult | null } | null>(null);
   const [career, setCareer] = useState<Career | null>(null); // null until read
   // The end of a game is reported by a timer that was started long before, so it reads this.
   const latestCareer = useRef<Career | null>(null);
@@ -78,11 +86,13 @@ export default function App() {
   const { look, bomb, name, dress, sound } = mine ?? DEFAULT_SETTINGS;
   // The enemy is the witch, or the ninja for a player who is the witch, in its own colours.
   const enemyDress = useMemo(() => plainDress(dress.character === 'witch' ? 'ninja' : 'witch'), [dress.character]);
-  const dresses = useMemo(() => [dress, enemyDress], [dress, enemyDress]);
+  const bossDress = useMemo(() => plainDress(dress.character === 'boss' ? 'knight' : 'boss'), [dress.character]);
+  const dresses = useMemo(() => [dress, enemyDress, ...(soloWanted ? [bossDress] : [])], [dress, enemyDress, bossDress, soloWanted]);
 
   useEffect(() => {
     prepareSounds();
     loadSettings().then(setSettings);
+    loadRecord().then(saved => { setRecord(saved); setTier(openTiers(saved)); });
     (async () => {
       const [before, saved] = await Promise.all([loadStats(), loadProgress()]);
       setStats(before);
@@ -100,6 +110,8 @@ export default function App() {
   const handleStart = useCallback(() => {
     playSound('click');
     matchHits.current = 0;
+    setRun(null);
+    setStageCard(null);
     setMatchProgress(createMatchProgress());
     setHasBombControl(false);
     setEnded(null);
@@ -119,7 +131,7 @@ export default function App() {
     changeSettings({ ...settings, sound: !settings.sound });
     playSound('click');
   }, [settings, changeSettings]);
-  const closePanel = useCallback(() => { setSettingsTab(null); setProgressOpen(false); setHelpOpen(false); }, []);
+  const closePanel = useCallback(() => { setSettingsTab(null); setProgressOpen(false); setHelpOpen(false); setSoloOpen(false); }, []);
 
   const pause = useCallback(() => {
     // Nothing to pause once the game is decided.
@@ -134,8 +146,29 @@ export default function App() {
     setPaused(false);
   }, []);
 
+  /** Keeps what a solo run brought, whether it was played to its end or left. */
+  const closeRun = useCallback((ended: SoloRun) => {
+    const kept = withRun(record, ended);
+    setRecord(kept);
+    saveRecord(kept);
+    const now = latestCareer.current!;
+    return { ...now, crates: now.crates + ended.crates, pickups: now.pickups + ended.pickups };
+  }, [record]);
+
   const exitMatch = useCallback(() => {
     resume();
+    if (run) {
+      // The stage being played does not count, but its XP does.
+      const now = closeRun(run);
+      setCareer(now);
+      saveCareer(now);
+      saveProgress(gameState.progression);
+      setProgression({ ...gameState.progression });
+      setStageCard(null);
+      setRun(null);
+      setScreen('HOME');
+      return;
+    }
     if (matchBegun(matchProgress)) {
       recordMatchResult(false).then(setStats);
       setLastResult({ won: false, left: true, leg: matchProgress.leg, legScore: matchProgress.legScore });
@@ -146,7 +179,7 @@ export default function App() {
     saveProgress(gameState.progression);
     setProgression({ ...gameState.progression });
     setScreen('HOME');
-  }, [resume, matchProgress]);
+  }, [resume, matchProgress, run, closeRun]);
 
   // Pause by itself when the player leaves the app or the browser tab, and on Android's back button.
   useEffect(() => {
@@ -179,7 +212,71 @@ export default function App() {
     };
   }, [screen, pause]);
 
+  /** Saves the career and progress, and says what is new for the card. */
+  const settle = useCallback((played: Career) => {
+    const { level } = gameState.progression;
+    const { career: awarded, trophies } = awardTrophies(played, level);
+    const { seenLevel, veteran } = awarded;
+    const now = { ...awarded, seenLevel: Math.max(level, seenLevel) };
+    setCareer(now);
+    saveCareer(now);
+    saveProgress(gameState.progression);
+    setProgression({ ...gameState.progression });
+    return {
+      level: level > seenLevel ? level : null,
+      unlocks: UNLOCKS.filter(u => u.level > seenLevel && u.level <= level && !(veteran && u.kind === 'character')),
+      trophies: TROPHIES.filter(t => trophies.includes(t.id)),
+    };
+  }, []);
+
+  const playStage = useCallback((next: SoloRun) => {
+    setRun(next);
+    setStageCard(null);
+    setHasBombControl(false);
+    setRoundKey(k => k + 1);
+    setScreen('GAME');
+  }, []);
+  const startRun = useCallback(() => {
+    setEnded(null);
+    setLastResult(null);
+    setSoloOpen(false);
+    playStage(newRun(tier));
+  }, [tier, playStage]);
+  const openSolo = useCallback(() => { playSound('click'); setSoloWanted(true); setSoloOpen(true); }, []);
+
+  const handleStageEnd = useCallback((run: SoloRun, won: boolean) => {
+    const end: StageEnd = won ? 'cleared' : gameState.endCause ? 'knocked out' : 'time';
+    const stageXp = XP_AWARDS.SOLO_STAGE * (run.at + 1);
+    if (won) awardXP(stageXp);
+    gameState.progression.pendingLevelUp = false; // the card at the end says it
+    const after = { ...afterStage(run, gameState, end), stageXp: run.stageXp + (won ? stageXp : 0) };
+    setRun(after);
+    const card = { end, points: after.score - run.score };
+    if (after.state === 'on') {
+      saveProgress(gameState.progression);
+      setProgression({ ...gameState.progression });
+      setStageCard({ ...card, offers: offers(after.gear!), result: null });
+      return;
+    }
+    const finished = after.state === 'finished';
+    const rewards = settle(closeRun(after));
+    const opens = finished && after.tier > record.finished && after.tier < TIERS.length;
+    if (opens) setTier(after.tier + 1);
+    setStageCard({
+      ...card, offers: [], result: {
+        ...rewards, run: after, newBest: after.score > record.best, best: record.best, opened: opens ? TIERS[after.tier] : null,
+        xpFrom: soloXpParts(after.xp, after, after.stageXp),
+        reason: finished ? 'You beat the boss.' : end === 'time' ? (after.at === STAGES - 1 ? 'Time ran out against the boss.' : 'Time ran out and took your last heart.') : lossReason(gameState.endCause),
+      },
+    });
+  }, [settle, closeRun, record]);
+
+  const chooseUpgrade = useCallback((upgrade: Upgrade) => {
+    if (run?.gear) playStage({ ...run, gear: withUpgrade(run.gear, upgrade) });
+  }, [run, playStage]);
+
   const handleRoundEnd = useCallback((outcome: 'VICTORY' | 'GAME_OVER') => {
+    if (run) return handleStageEnd(run, outcome === 'VICTORY');
     const won = outcome === 'VICTORY';
     const { progress: after, matchWinner } = advanceMatch(matchProgress, won ? 'PLAYER' : 'ENEMY');
     const matchWon = matchWinner ? matchWinner === 'PLAYER' : null;
@@ -193,15 +290,7 @@ export default function App() {
     }, gameState.progression.level);
     if (recorded.challenge) awardXP(challengeXp(recorded.challenge));
     gameState.progression.pendingLevelUp = false; // the result card says it
-    const { level } = gameState.progression;
-    const { career: awarded, trophies } = awardTrophies(recorded.career, level);
-    const { seenLevel, veteran } = awarded;
-    const unlocks = UNLOCKS.filter(u => u.level > seenLevel && u.level <= level && !(veteran && u.kind === 'character'));
-    const now = { ...awarded, seenLevel: Math.max(level, seenLevel) };
-    setCareer(now);
-    saveCareer(now);
-    saveProgress(gameState.progression);
-    setProgression({ ...gameState.progression });
+    const rewards = settle(recorded.career);
 
     if (matchWon !== null) {
       recordMatchResult(matchWon).then(setStats);
@@ -216,9 +305,7 @@ export default function App() {
         xpEarned: gameState.progression.xpEarnedThisMatch,
         xpFrom: xpParts(gameState.progression.xpEarnedThisMatch, tally, won, recorded.challenge ? challengeXp(recorded.challenge) : 0),
         challenge: recorded.challenge ? { text: CHALLENGES[recorded.challenge - 1].text, xp: challengeXp(recorded.challenge) } : null,
-        level: level > seenLevel ? level : null,
-        unlocks,
-        trophies: TROPHIES.filter(t => trophies.includes(t.id)),
+        ...rewards,
         reason: won ? winReason(gameState.endCause) : lossReason(gameState.endCause),
         score: `${name || 'You'} ${playerWins + (won ? 1 : 0)} – ${enemyWins + (won ? 0 : 1)} Enemy`,
         next: matchWon !== null ? 'Back to the home screen'
@@ -226,7 +313,7 @@ export default function App() {
           : `Next: Round ${after.leg} · Game ${after.legScore.playerWins + after.legScore.enemyWins + 1}`,
       },
     });
-  }, [matchProgress, name, dress.character]);
+  }, [matchProgress, name, dress.character, run, handleStageEnd, settle]);
 
   const handleContinue = useCallback(() => {
     if (!ended) return;
@@ -240,19 +327,23 @@ export default function App() {
     }
   }, [ended]);
 
+  // During a break the run is already one stage further than the board behind the card.
+  const shownStage = run && run.stages[run.at - (stageCard && !stageCard.result ? 1 : 0)];
+  const over = ended !== null || stageCard !== null;
   useKeyboard({
-    playing: screen === 'GAME' && !paused && !ended,
+    playing: screen === 'GAME' && !paused && !over,
     blockSpace: screen === 'GAME',
-    onPauseKey: panelOpen ? closePanel : screen !== 'GAME' || ended ? undefined : paused ? resume : pause,
+    onPauseKey: panelOpen ? closePanel : screen !== 'GAME' || over ? undefined : paused ? resume : pause,
     onMuteKey: toggleSound,
     onEnter: screen === 'HOME' && spritesReady && !panelOpen ? handleStart : undefined,
   });
 
   const startFromHome = screen === 'HOME' && spritesReady && !panelOpen ? handleStart : undefined;
+  const startSolo = screen === 'HOME' && soloOpen && spritesReady ? startRun : undefined;
   useGamepad({
-    playing: screen === 'GAME' && !paused && !ended,
-    onConfirm: startFromHome,
-    onStart: screen === 'HOME' ? startFromHome : ended ? handleContinue : paused ? resume : pause,
+    playing: screen === 'GAME' && !paused && !over,
+    onConfirm: startFromHome ?? startSolo,
+    onStart: screen === 'HOME' ? startFromHome ?? startSolo : stageCard ? (stageCard.result ? startRun : () => chooseUpgrade(stageCard.offers[0])) : ended ? handleContinue : paused ? resume : pause,
   });
 
   const number = career && currentChallenge(career, progression.level);
@@ -271,10 +362,12 @@ export default function App() {
             sound={sound} onToggleSound={toggleSound}
             dress={dress} name={name} topInset={TOP_INSET}
             goal={challenge ? `🎯 ${challenge}` : next ? `Level ${next.level}: ${next.name}` : 'Everything unlocked'}
+            onSolo={openSolo} soloBest={record.bestStage}
             onHelp={() => { playSound('click'); setHelpOpen(true); }}
             onProgress={() => { playSound('click'); if (career) setProgressOpen(true); }}
           />
           {progressOpen && career && <ProgressPanel career={career} progression={progression} onClose={closePanel} />}
+          {soloOpen && <SoloPanel record={record} tier={tier} ready={spritesReady} onTier={setTier} onStart={startRun} onClose={closePanel} />}
           {helpOpen && <HelpPanel onClose={closePanel} />}
           {settingsTab && mine && <SettingsPanel settings={mine} rank={rank} firstTab={settingsTab} onChange={changeSettings} onClose={closePanel} />}
         </>
@@ -286,11 +379,12 @@ export default function App() {
               characterId={PLAYABLE[dress.character]}
               look={look}
               bomb={bomb}
-              challenge={number ? CHALLENGES[number - 1] : null}
+              challenge={number && !run ? CHALLENGES[number - 1] : null}
               hitsBefore={matchHits.current}
               ease={easeFor(career?.gamesWon ?? 0)}
+              solo={run && { stage: run.stages[run.at], number: run.at + 1, of: STAGES, gear: run.gear }}
               playerDress={dress}
-              enemyDress={enemyDress}
+              enemyDress={shownStage?.boss ? bossDress : enemyDress}
               matchProgress={matchProgress}
               layout={layout}
               onPause={pause}
@@ -302,9 +396,11 @@ export default function App() {
             layout.desktop ? [styles.controlsRight, { left: (width + layout.width) / 2 }]
               : layout.sideways ? [styles.controlsBeside, { left: insets.left, right: insets.right, bottom: 8 + insets.bottom }] : styles.controlsArea
           }>
-            <Controls hasBombControl={hasBombControl} free={height - insets.top - insets.bottom - TOP_INSET - HUD_HEIGHT - layout.height} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !ended} />
+            <Controls hasBombControl={hasBombControl} free={height - insets.top - insets.bottom - TOP_INSET - HUD_HEIGHT - layout.height} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !over} />
           </View>
-          {paused && <PauseOverlay costly={matchBegun(matchProgress)} onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
+          {paused && <PauseOverlay solo={run !== null} costly={matchBegun(matchProgress)} onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
+          {run && stageCard && !stageCard.result && <SoloBreak run={run} {...stageCard} onChoose={chooseUpgrade} onExit={exitMatch} />}
+          {stageCard?.result && <SoloEnd result={stageCard.result} progression={progression} onAgain={startRun} onHome={() => { setStageCard(null); setRun(null); setScreen('HOME'); }} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}
         </>
       )}

@@ -47,6 +47,9 @@ export const XP_AWARDS = {
   /** A lost game pays by the second, so losing on purpose is never the quick way up. */
   LOSS_PER_SECOND:  1,
   LOSS_MAX:       100,
+  /** Times the number of the solo stage just cleared. */
+  SOLO_STAGE:      20,
+  SOLO_KNOCKOUT:   60,
 } as const;
 
 // ─── XP per level (index = level, value = xp needed TO REACH next level) ─────

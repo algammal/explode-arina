@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Animated, Image } from 'react-native';
 import { CONFIG, Ease } from '../game/config';
 import { Challenge, countOf } from '../game/config/goals';
-import { CellType, Bomb, Explosion, Pickup } from '../game/types';
+import { CellType, Bomb, Explosion, Pickup, SoloStage } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
 import { blastTiles } from '../game/engine/blast';
 import { update } from '../game/engine/GameLoop';
@@ -23,11 +23,15 @@ import { BoardLayout } from './boardLayout';
 import { saveProgress } from '../game/engine/Progress';
 import { BombSkin, LookId } from '../game/engine/Settings';
 import { BombArt, BOMBS, FIRE, LOOKS, PICKUPS, SHADOW } from '../game/assets/boardArt';
+import { Gear, goalHave, goalIcon, goalText, secondsLeft } from '../game/engine/Solo';
 import { matchLine, MatchProgress } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS, PICKUP_INFO } from '../game/config/pickupStyle';
 
 // The blast that decides a game is seen for a moment before the board goes dark.
 const SHOW_ENDING_MS = 650;
+
+/** The stage of a solo run to play on this board. */
+export interface SoloGame { stage: SoloStage; number: number; of: number; gear: Gear | null }
 
 interface Notice { text: string; about?: string; at: number }
 
@@ -40,6 +44,7 @@ interface Props {
   /** Hearts lost in the games of this match before this one. */
   hitsBefore: number;
   ease: Ease;
+  solo?: SoloGame | null;
   playerDress: Dress;
   enemyDress: Dress;
   matchProgress: MatchProgress;
@@ -49,12 +54,13 @@ interface Props {
   onHasBombControlChange?: (hasBombControl: boolean) => void;
 }
 
-export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin, challenge, hitsBefore, ease, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
+export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin, challenge, hitsBefore, ease, solo = null, playerDress, enemyDress, matchProgress, layout, onPause, onRoundEnd, onHasBombControlChange }) => {
   const arenaId = LOOKS[look].arena;
   // Build the new game before the first draw, so the previous one never flashes up.
-  useState(() => resetGameState(characterId, arenaId, ease));
+  useState(() => resetGameState(characterId, arenaId, ease, solo?.stage, solo?.gear));
   // Both change when the game ends, while this one is still on the screen.
   const [goal] = useState({ challenge, hitsBefore });
+  const [stage] = useState(solo); // stays as it was while the result shows
   const [learning] = useState(ease > 0);
   const count = goal.challenge && countOf(goal.challenge, gameState.tally, goal.hitsBefore);
 
@@ -171,6 +177,11 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
         enemy={gameState.enemies[0]}
         progression={gameState.progression}
         matchProgress={matchProgress}
+        solo={stage && {
+          stage: `STAGE ${stage.number}/${stage.of}`, seconds: secondsLeft(stage.stage, gameState.tally.ms),
+          goal: `${goalIcon(stage.stage)} ${Math.min(goalHave(stage.stage, gameState), stage.stage.need)}/${stage.stage.need}`,
+          foeHearts: [gameState.enemies.reduce((n, e) => n + e.health, 0), gameState.enemies.reduce((n, e) => n + e.maxHealth, 0)],
+        }}
         winner={status === 'VICTORY' ? 'PLAYER' : status === 'GAME_OVER' ? 'ENEMY' : null}
         themeColor={arenaTheme.ambientGlow}
         width={hudWidth}
@@ -244,7 +255,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
             <Text style={[styles.countdownText, { color: arenaTheme.ambientGlow }]}>
               {gameState.countdown > 0 ? gameState.countdown : 'FIGHT!'}
             </Text>
-            <Text style={styles.matchLine}>{matchLine(matchProgress)}</Text>
+            <Text style={styles.matchLine}>{stage ? `${goalIcon(stage.stage)} ${goalText(stage.stage)}` : matchLine(matchProgress)}</Text>
             {goal.challenge && <Text style={styles.challenge}>🎯 {goal.challenge.text}</Text>}
             <Text style={styles.hint}>
               {now - earlyBombAt.current < 1200 ? '💣 Bombs work after FIGHT!'
@@ -267,13 +278,15 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
         {(status === 'COUNTDOWN' || (status === 'PLAYING' && gameState.tally.ms < 1500)) && (
           <Marker label="YOU" color="#ffe14a" at={gameState.player.position} cellSize={cellSize} below />
         )}
-        {status === 'COUNTDOWN' && gameState.enemies.map(e => <Marker key={e.id} label="ENEMY" color="#ff6b81" at={e.position} cellSize={cellSize} />)}
+        {status === 'COUNTDOWN' && gameState.enemies.map(e => <Marker key={e.id} label={stage?.stage.boss ? 'BOSS' : 'ENEMY'} color="#ff6b81" at={e.position} cellSize={cellSize} below={e.position.y < 2} />)}
 
         {/* Game-end overlay — brief feedback before the next game (or round result) loads */}
         {showEnding && (
           <View style={styles.overlay}>
             <Text style={[styles.countdownText, { color: status === 'VICTORY' ? '#10b981' : '#ff4444', fontSize: 40 }]}>
-              {status === 'VICTORY' ? 'GAME WON!' : 'GAME LOST'}
+              {stage
+                ? status === 'VICTORY' ? (stage.stage.boss ? 'BOSS DOWN!' : 'STAGE CLEAR!') : gameState.endCause ? 'KNOCKED OUT' : "TIME'S UP"
+                : status === 'VICTORY' ? 'GAME WON!' : 'GAME LOST'}
             </Text>
           </View>
         )}

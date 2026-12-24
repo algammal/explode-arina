@@ -4,6 +4,7 @@ import { CONFIG, XP_AWARDS, XP_CURVE, PICKUP_RATES } from '../config';
 import { CellType, Bomb, Direction, Enemy, Pickup, PickupType } from '../types';
 import { tickAI } from './AISystem';
 import { gameNow } from './clock';
+import { goalHave } from './Solo';
 
 // ─── Movement helpers ─────────────────────────────────────────────────────────
 
@@ -289,7 +290,7 @@ export function update(dtMs: number) {
         player.isDead = true;
         player.animState = 'dead';
         gameState.status = 'GAME_OVER';
-        awardXP(Math.min(XP_AWARDS.LOSS_MAX, Math.round(gameState.tally.ms / 1000) * XP_AWARDS.LOSS_PER_SECOND));
+        if (!gameState.solo) awardXP(Math.min(XP_AWARDS.LOSS_MAX, Math.round(gameState.tally.ms / 1000) * XP_AWARDS.LOSS_PER_SECOND));
       }
     }
   }
@@ -310,14 +311,25 @@ export function update(dtMs: number) {
           enemy.isDead = true;
           enemy.animState = 'dead';
           // No kill XP when an enemy blows itself up.
-          if (hits.some(e => e.owner === 'player')) awardXP(XP_AWARDS.KILL_ENEMY);
+          if (hits.some(e => e.owner === 'player')) awardXP(gameState.solo ? XP_AWARDS.SOLO_KNOCKOUT : XP_AWARDS.KILL_ENEMY);
         }
       }
     }
   }
 
   const allDead = gameState.enemies.every(e => e.isDead);
-  if (allDead && gameState.enemies.length > 0 && gameState.status === 'PLAYING') {
+  if (gameState.solo) {
+    const { solo } = gameState;
+    if (gameState.status === 'PLAYING') {
+      if (goalHave(solo, gameState) >= solo.need) {
+        gameState.status = 'VICTORY';
+        player.animState = 'victory';
+      } else if (gameState.tally.ms >= solo.limitMs) {
+        gameState.endCause = null; // nobody was knocked out: the time ran out
+        gameState.status = 'GAME_OVER';
+      }
+    }
+  } else if (allDead && gameState.enemies.length > 0 && gameState.status === 'PLAYING') {
     awardXP(XP_AWARDS.WIN_MATCH);
     gameState.status = 'VICTORY';
     player.animState = 'victory';

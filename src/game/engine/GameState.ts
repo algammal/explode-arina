@@ -1,4 +1,4 @@
-import { GameState, CellType, Player, Enemy, ProgressionState } from '../types';
+import { GameState, CellType, Player, Enemy, GridPosition, ProgressionState, SoloFoe, SoloStage } from '../types';
 import { CONFIG } from '../config';
 import { BOT, Ease, XP_CURVE } from '../config';
 import { ARENAS, DEFAULT_ARENA_ID } from '../config/arenas';
@@ -16,7 +16,12 @@ function buildProgressionState(): ProgressionState {
   };
 }
 
-function buildArena(arenaId: string): CellType[][] {
+/** The other corners. One against one is played from opposite ends; a short solo stage starts closer. */
+const CORNERS: GridPosition[] = [
+  { x: CONFIG.GRID_WIDTH - 2, y: CONFIG.GRID_HEIGHT - 2 }, { x: CONFIG.GRID_WIDTH - 2, y: 1 }, { x: 1, y: CONFIG.GRID_HEIGHT - 2 },
+];
+
+function buildArena(arenaId: string, corners: GridPosition[]): CellType[][] {
   const arenaData = ARENAS.find(a => a.id === arenaId) ?? ARENAS[0];
   const { GRID_WIDTH: W, GRID_HEIGHT: H } = CONFIG;
   const arena: CellType[][] = [];
@@ -32,11 +37,11 @@ function buildArena(arenaId: string): CellType[][] {
       ) {
         row.push(CellType.WALL);
       } else {
-        // Safe zones for player (top-left) and enemy (bottom-right)
+        // Safe zones for player (top-left) and enemies (their corners)
         const nearPlayer =
           (x <= 2 && y <= 2) && !(x === 0 || y === 0);
         const nearEnemy =
-          (x >= W - 3 && y >= H - 3) && !(x === W - 1 || y === H - 1);
+          corners.some(c => Math.abs(x - c.x) <= 1 && Math.abs(y - c.y) <= 1);
 
         if (nearPlayer || nearEnemy) {
           row.push(CellType.EMPTY);
@@ -74,13 +79,11 @@ function buildPlayer(characterId: string): Player {
   };
 }
 
-function buildEnemy(ease: Ease): Enemy {
-  const { hearts, speedFactor, bombCooldownMs, reactionMs } = BOT[ease];
-  const { GRID_WIDTH: W, GRID_HEIGHT: H } = CONFIG;
+function buildEnemy({ hearts, speedFactor, bombCooldownMs, reactionMs, bombRange }: SoloFoe, corner: GridPosition, index: number): Enemy {
   return {
-    id: 'enemy-1',
-    position: { x: W - 2, y: H - 2 },
-    targetPosition: { x: W - 2, y: H - 2 },
+    id: `enemy-${index + 1}`,
+    position: { ...corner },
+    targetPosition: { ...corner },
     movingDirection: null,
     facingDirection: 'UP',
     isDead: false,
@@ -90,14 +93,14 @@ function buildEnemy(ease: Ease): Enemy {
     speed: CONFIG.MOVEMENT_SPEED * speedFactor,
     maxBombs: 1,
     activeBombs: 0,
-    bombRange: 1,
+    bombRange,
     animState: 'idle',
     lastBombTime: 0,
     bombCooldownMs,
     reactionMs,
     noticesAt: null,
     stuckCounter: 0,
-    lastPosition: { x: W - 2, y: H - 2 },
+    lastPosition: { ...corner },
     pathTarget: null,
     aiState: 'PATROL',
   };
@@ -109,13 +112,17 @@ export function createInitialState(
   characterId = DEFAULT_CHARACTER_ID,
   arenaId = DEFAULT_ARENA_ID,
   ease: Ease = 0,
+  solo: SoloStage | null = null,
 ): GameState {
+  const [far, right, below] = CORNERS;
+  const corners = (solo ? [right, below, far] : [far]).slice(0, solo?.foes.length);
+  const foes = solo?.foes ?? [{ ...BOT[ease], bombRange: 1 }];
   return {
     status: 'COUNTDOWN',
-    arena: buildArena(arenaId),
+    arena: buildArena(arenaId, corners),
     arenaId,
     player: buildPlayer(characterId),
-    enemies: [buildEnemy(ease)],
+    enemies: foes.map((f, i) => buildEnemy(f, corners[i], i)),
     bombs: [],
     explosions: [],
     pickups: [],
@@ -126,6 +133,7 @@ export function createInitialState(
     lastPickup: null,
     screenShake: 0,
     tally: { crates: 0, pickups: 0, bombs: 0, hits: 0, ms: 0 },
+    solo,
   };
 }
 
@@ -133,12 +141,14 @@ export function createInitialState(
 
 export const gameState: GameState = createInitialState();
 
-export function resetGameState(characterId?: string, arenaId?: string, ease?: Ease) {
+export function resetGameState(characterId?: string, arenaId?: string, ease?: Ease, solo: SoloStage | null = null, gear: Partial<Player> | null = null) {
   const next = createInitialState(
     characterId ?? gameState.player.characterId,
     arenaId ?? gameState.arenaId,
     ease,
+    solo,
   );
+  Object.assign(next.player, gear);
   // Carry progression across matches
   next.progression = { ...gameState.progression, pendingLevelUp: false, xpEarnedThisMatch: 0 };
   Object.assign(gameState, next);

@@ -33,9 +33,12 @@ interface Props {
   goal: string;
   onProgress: () => void;
   onHelp: () => void;
+  onSolo: () => void;
+  /** Stages cleared in the best solo run, 0 before the first. */
+  soloBest: number;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset, goal, onProgress, onHelp }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset, goal, onProgress, onHelp, onSolo, soloBest }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -109,6 +112,7 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         </View>
       </Pressable>
 
+      <View style={styles.play}>
       <Pressable
         onPress={onStart}
         disabled={!ready}
@@ -116,6 +120,14 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
       >
         <Text style={styles.startBtnText}>{ready ? '▶  START' : 'LOADING…'}</Text>
       </Pressable>
+      <Pressable
+        onPress={onSolo} accessibilityRole="button" accessibilityLabel="Solo run"
+        style={({ pressed }) => [styles.soloBtn, width < 360 && styles.soloSmall, pressed && styles.startBtnPressed]}
+      >
+        <Text allowFontScaling={false} style={styles.soloText}>{width < 360 ? '' : '🏃 '}SOLO</Text>
+        <Text allowFontScaling={false} style={styles.soloSub}>{soloBest > 0 ? `best ${soloBest}/5` : width < 360 ? 'run' : '5 stages'}</Text>
+      </Pressable>
+      </View>
 
       <Pressable onPress={onHelp} accessibilityRole="button" accessibilityLabel="How to play" hitSlop={6} style={({ pressed }) => [styles.help, pressed && { opacity: 0.6 }]}>
         <Text allowFontScaling={false} style={styles.helpText}>❔ How to play</Text>
@@ -232,6 +244,11 @@ const styles = StyleSheet.create({
   },
   help: { alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingHorizontal: 14, marginBottom: 4 },
   helpText: { color: '#ffb45c', fontSize: 15, fontWeight: '800' },
+  play: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8, maxWidth: '100%' },
+  soloBtn: { width: 112, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#00d4ff', backgroundColor: 'rgba(0,212,255,0.14)', marginBottom: 10 },
+  soloSmall: { width: 64, borderRadius: 20 },
+  soloText: { color: '#fff', fontSize: 16, fontWeight: '900', letterSpacing: 0.5 },
+  soloSub: { color: '#7fe6ff', fontSize: 11, fontWeight: '800' },
   startBtnPressed: { transform: [{ scale: 0.95 }] },
   startBtnText: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 3 },
   keysText: { color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center', lineHeight: 24, marginTop: 6 },

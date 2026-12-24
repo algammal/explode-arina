@@ -7,7 +7,9 @@ import { CHARACTERS, PLAYABLE } from '../../src/game/config/characters';
 import { awardXP } from '../../src/game/engine/GameLoop';
 import { awardTrophies, currentChallenge, newCareer, recordGame } from '../../src/game/engine/Career';
 import { CHALLENGES, challengeXp } from '../../src/game/config/goals';
-import { Ease, easeFor, XP_CURVE } from '../../src/game/config';
+import { afterStage, Gear, goalText, newRun, offers, STAGES, withUpgrade } from '../../src/game/engine/Solo';
+import { SoloStage } from '../../src/game/types';
+import { Ease, easeFor, XP_AWARDS, XP_CURVE } from '../../src/game/config';
 import { advanceMatch, createMatchProgress } from '../../src/game/engine/MatchProgress';
 
 const GAMES = Number(process.env.GAMES ?? 200);
@@ -49,8 +51,11 @@ function nearest(from: GridPosition, good: (p: GridPosition) => boolean, allowed
 
 /** Plays like a careful beginner: thinks a few times a second and sometimes does something careless. */
 function think(rand: () => number, carelessness: number) {
-  const { player, enemies: [enemy], bombs, explosions } = gameState;
-  const me = at(player.targetPosition), foe = at(enemy.position);
+  const { player, bombs, explosions } = gameState;
+  const me = at(player.targetPosition);
+  const away = (p: GridPosition) => Math.abs(p.x - me.x) + Math.abs(p.y - me.y);
+  const [enemy] = gameState.enemies.filter(e => !e.isDead).sort((a, b) => away(a.position) - away(b.position));
+  const foe = enemy ? at(enemy.position) : { x: -9, y: -9 };
   const danger = new Set(explosions.map(e => key(e.position)));
   const flames = new Set(danger);
   const mine = new Set<number>();
@@ -84,12 +89,12 @@ function think(rand: () => number, carelessness: number) {
   inputState.fallbackDirection = null;
 }
 
-function play(id: string, seed: number, carelessness: number, arena = 'ancient-temple', ease: Ease = 0) {
+function play(id: string, seed: number, carelessness: number, arena = 'ancient-temple', ease: Ease = 0, solo: SoloStage | null = null, gear: Gear | null = null) {
   const rand = random(seed);
   Math.random = rand;
   let now = 1_000_000;
   Date.now = () => now;
-  resetGameState(id, arena, ease);
+  resetGameState(id, arena, ease, solo, gear);
   let wasAt = '';
   let idleUntil = 0;
   const start = now;
@@ -170,4 +175,34 @@ it('the first games are easier, most of all for a clumsy player', () => {
     process.stdout.write(`careless ${carelessness}: normal bot ${normal}% won, after a first win ${gentle}%, before it ${gentlest}%\n`);
     if (carelessness > 0.3) expect(gentlest).toBeGreaterThan(normal + 10); // careful players win about the same: they rarely lose to the bot
   }
+}, 1_800_000);
+
+it('a solo run is short, winnable, and harder with every tier', () => {
+  const finished: number[] = [];
+  for (const tier of [1, 2, 3, 4, 5]) for (const carelessness of [0.03, 0.2]) {
+    const reached = Array(STAGES + 1).fill(0), lostAt: Record<string, number> = {};
+    let ms = 0, longest = 0, xp = 0, score = 0, timeouts = 0, done = 0;
+    for (let i = 0; i < GAMES; i++) {
+      const rand = random(7000 + i);
+      let run = newRun(tier, rand);
+      for (;;) {
+        const stage = run.stages[run.at];
+        gameState.progression = { level: 1, xp: 0, xpToNext: 1e9, pendingLevelUp: false, xpEarnedThisMatch: 0 };
+        const { won } = play('shadow-ninja', i * 10 + run.at + tier * 100_000, carelessness, 'ancient-temple', 0, stage, run.gear);
+        if (won) awardXP(XP_AWARDS.SOLO_STAGE * (run.at + 1));
+        else if (!gameState.endCause) timeouts++;
+        const why = `${run.at + 1} ${goalText(stage).replace(/\d+/, 'n')}`;
+        run = afterStage(run, gameState, won ? 'cleared' : gameState.endCause ? 'knocked out' : 'time');
+        if (run.state === 'over') lostAt[why] = (lostAt[why] ?? 0) + 1;
+        if (run.state !== 'on') break;
+        run.gear = withUpgrade(run.gear!, offers(run.gear!, rand)[0]);
+      }
+      reached[run.cleared]++; if (run.state === 'finished') done++; ms += run.ms; longest = Math.max(longest, run.ms); xp += run.xp; score += run.score;
+    }
+    const pct = (n: number) => Math.round(100 * n / GAMES);
+    process.stdout.write(`tier ${tier} careless ${carelessness}: finished ${pct(done)}%, stages cleared 0-5: ${reached.map(pct).join(' ')}; time up ${(timeouts / GAMES).toFixed(1)} a run; average ${Math.round(ms / GAMES / 1000)} s, longest ${Math.round(longest / 1000)} s, XP ${Math.round(xp / GAMES)}, score ${Math.round(score / GAMES)}\n   lost at ${JSON.stringify(lostAt)}\n`);
+    expect(longest).toBeLessThan(225_000);
+    if (carelessness === 0.03) finished.push(pct(done));
+  }
+  expect(finished[0]).toBeGreaterThan(finished[4]);
 }, 1_800_000);

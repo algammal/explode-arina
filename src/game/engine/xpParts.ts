@@ -14,3 +14,11 @@ export function xpParts(total: number, tally: Pick<Tally, 'crates' | 'pickups'>,
   parts[3].xp = total - parts.reduce((sum, p) => sum + p.xp, 0);
   return parts.filter(p => p.xp > 0);
 }
+
+/** The same for a whole solo run. */
+export function soloXpParts(total: number, run: { crates: number; pickups: number }, stages: number): XpPart[] {
+  const crates = run.crates * XP_AWARDS.DESTROY_BLOCK, pickups = run.pickups * XP_AWARDS.COLLECT_PICKUP;
+  return [
+    { name: 'Crates', xp: crates }, { name: 'Power-ups', xp: pickups }, { name: 'Stages', xp: stages }, { name: 'Knock-outs', xp: total - crates - pickups - stages },
+  ].filter(p => p.xp > 0);
+}

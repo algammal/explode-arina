@@ -31,6 +31,10 @@ export const HelpPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <Text style={styles.plain}>
             Win 2 games in a round to take the match. At 1–1 a new round starts from 0–0. If that is 1–1 too, one last game decides.
           </Text>
+          <Text style={styles.heading}>SOLO RUN</Text>
+          <Text style={styles.plain}>
+            Five short stages with a break after each, where you choose something better. Finish a tier to open a harder one.
+          </Text>
           <Text style={styles.plain}>Your own bombs hurt you too. Your progress is saved on this device.</Text>
         </ScrollView>
         <BigButton label="DONE" onPress={onClose} />

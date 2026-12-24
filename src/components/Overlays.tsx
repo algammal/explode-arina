@@ -57,16 +57,17 @@ export const BigButton: React.FC<{ label: string; onPress: () => void; quiet?: b
 export const PauseOverlay: React.FC<{
   /** Leaving now is a lost match. */
   costly: boolean;
+  solo?: boolean;
   onResume: () => void; onExit: () => void; sound: boolean; onToggleSound: () => void;
-}> = ({ costly, onResume, onExit, sound, onToggleSound }) => (
+}> = ({ costly, solo = false, onResume, onExit, sound, onToggleSound }) => (
   <Dim>
     <Text style={overlayStyles.title}>PAUSED</Text>
     <BigButton label="▶  RESUME" onPress={onResume} />
     <View style={overlayStyles.pair}>
       <View style={{ flex: 1 }}><BigButton label={sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'} onPress={onToggleSound} quiet /></View>
-      <View style={{ flex: 1 }}><BigButton label="EXIT MATCH" onPress={onExit} quiet /></View>
+      <View style={{ flex: 1 }}><BigButton label={solo ? 'EXIT RUN' : 'EXIT MATCH'} onPress={onExit} quiet /></View>
     </View>
-    <Text style={overlayStyles.small}>{costly ? 'If you exit now, you lose this match. You keep your XP.' : 'The match has not begun, so you can exit freely.'}</Text>
+    <Text style={overlayStyles.small}>{solo ? 'You can leave at any time. You keep your XP and your score so far.' : costly ? 'If you exit now, you lose this match. You keep your XP.' : 'The match has not begun, so you can exit freely.'}</Text>
   </Dim>
 );
 
@@ -91,13 +92,10 @@ export const ResultOverlay: React.FC<{
           <Text style={[overlayStyles.title, low && { fontSize: 24 }, { color }]}>{title}</Text>
           <Text style={overlayStyles.reason}>{result.reason}</Text>
           {!(low && rewards) && <Text style={overlayStyles.score}>{result.score}</Text>}
-          {level !== null && <Reward icon="⬆️" small="LEVEL UP" text={`You are level ${level}`} />}
-          {unlocks.map(u => <Reward key={u.level} icon={<UnlockIcon unlock={u} size={34} />} small="NEW" text={u.name} />)}
-          {challenge && <Reward icon="🎯" small={`CHALLENGE DONE  ·  +${challenge.xp} XP`} text={challenge.text} />}
-          {trophies.map(t => <Reward key={t.id} icon={t.icon} small="TROPHY" text={t.name} />)}
-          <Text style={overlayStyles.xp}>+{result.xpEarned} XP this game</Text>
-          {result.xpFrom.length > 0 && <Text style={overlayStyles.xpFrom}>{result.xpFrom.map(p => `${p.name} ${p.xp}`).join('  ·  ')}</Text>}
-          <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" gained={result.xpEarned} /></View>
+          <Rewards level={level} unlocks={unlocks} trophies={trophies}>
+            {challenge && <Reward icon="🎯" small={`CHALLENGE DONE  ·  +${challenge.xp} XP`} text={challenge.text} />}
+          </Rewards>
+          <XpEarned xp={result.xpEarned} from={result.xpFrom} progression={progression} what="this game" />
         </ScrollView>
         <BigButton label="CONTINUE" onPress={onContinue} />
         {!low && <Text style={overlayStyles.small}>{result.next}</Text>}
@@ -105,6 +103,24 @@ export const ResultOverlay: React.FC<{
     </View>
   );
 };
+
+/** What the game brought besides XP. Children come between the unlocked things and the trophies. */
+export const Rewards: React.FC<React.PropsWithChildren<{ level: number | null; unlocks: Unlock[]; trophies: Trophy[] }>> = ({ level, unlocks, trophies, children }) => (
+  <>
+    {level !== null && <Reward icon="⬆️" small="LEVEL UP" text={`You are level ${level}`} />}
+    {unlocks.map(u => <Reward key={u.level} icon={<UnlockIcon unlock={u} size={34} />} small="NEW" text={u.name} />)}
+    {children}
+    {trophies.map(t => <Reward key={t.id} icon={t.icon} small="TROPHY" text={t.name} />)}
+  </>
+);
+
+export const XpEarned: React.FC<{ xp: number; from: XpPart[]; progression: ProgressionState; what: string }> = ({ xp, from, progression, what }) => (
+  <>
+    <Text style={overlayStyles.xp}>+{xp} XP {what}</Text>
+    {from.length > 0 && <Text style={overlayStyles.xpFrom}>{from.map(p => `${p.name} ${p.xp}`).join('  ·  ')}</Text>}
+    <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" gained={xp} /></View>
+  </>
+);
 
 const Reward: React.FC<{ icon: React.ReactNode; small: string; text: string }> = ({ icon, small, text }) => (
   <View style={overlayStyles.reward}>

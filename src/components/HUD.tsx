@@ -13,6 +13,8 @@ interface Props {
   enemy: Enemy;
   progression: ProgressionState;
   matchProgress: MatchProgress;
+  /** In a solo run: the stage, its clock and its goal take the place of the match score. */
+  solo?: { stage: string; seconds: number; goal: string; foeHearts: [number, number] } | null;
   /** Who won the game on the screen, once it is over: their circle fills at once. */
   winner?: RoundWinner | null;
   themeColor?: string;
@@ -28,7 +30,7 @@ const EMPTY_HEART = '🖤';
 const ENEMY_COLOR = '#ff4d6d';
 const ROUND_WINS_TO_CLINCH = 2;
 
-export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchProgress, winner, themeColor = '#00d4ff', width, sideways, onPause }) => {
+export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchProgress, solo, winner, themeColor = '#00d4ff', width, sideways, onPause }) => {
   const heartsOf = ({ health, maxHealth }: { health: number; maxHealth: number }, full: string) =>
     Array.from({ length: maxHealth }, (_, i) => (i < health ? full : EMPTY_HEART)).join('');
   const small = width < 250;
@@ -36,25 +38,32 @@ export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchPro
   const needed = isSuddenDeath ? 1 : ROUND_WINS_TO_CLINCH;
   const gameInRound = matchProgress.legScore.playerWins + matchProgress.legScore.enemyWins + 1;
 
-  const you = (
+  const you = solo ? <Label style={[styles.roundBadgeText, { color: themeColor }]}>{solo.stage}</Label> : (
     <View style={styles.scoreSide}>
       <Label style={[styles.scoreSideLabel, { color: themeColor }]}>YOU</Label>
       <PipRow of={needed} wins={matchProgress.legScore.playerWins + (winner === 'PLAYER' ? 1 : 0)} color={themeColor} />
     </View>
   );
-  const enemy = (
+  const enemy = solo ? <Label style={styles.roundBadgeText}>{solo.goal}</Label> : (
     <View style={styles.scoreSide}>
       <PipRow of={needed} wins={matchProgress.legScore.enemyWins + (winner === 'ENEMY' ? 1 : 0)} color={ENEMY_COLOR} reverse />
       <Label style={[styles.scoreSideLabel, { color: ENEMY_COLOR }]}>ENEMY</Label>
     </View>
   );
-  const badge = (
+  const badge = solo ? (
+    <Label accessibilityLabel={`${solo.seconds} seconds left`} style={[styles.roundBadgeText, styles.clock, solo.seconds <= 10 && styles.suddenDeathText]}>⏱ {solo.seconds}</Label>
+  ) : (
     <Label style={[styles.roundBadgeText, isSuddenDeath && styles.suddenDeathText]}>
       {isSuddenDeath ? !sideways && width < 335 ? '⚔ DECIDER' : '⚔ SUDDEN DEATH' : `${!sideways && width < 335 ? 'R' : 'ROUND '}${matchProgress.leg} · GAME ${gameInRound}`}
     </Label>
   );
   const health = <Label accessibilityLabel={`Your hearts: ${player.health} of ${player.maxHealth}`} style={[styles.hearts, small && styles.smallHearts]}>{heartsOf(player, HEART)}</Label>;
-  const foeHealth = <Label accessibilityLabel={`Enemy hearts: ${foe.health} of ${foe.maxHealth}`} style={[styles.hearts, small && styles.smallHearts]}>{heartsOf(foe, ENEMY_HEART)}</Label>;
+  const [foeHearts, foeMax] = solo?.foeHearts ?? [foe.health, foe.maxHealth];
+  const foeHealth = (
+    <Label accessibilityLabel={`Enemy hearts: ${foeHearts} of ${foeMax}`} style={[styles.hearts, small && styles.smallHearts, { color: '#fff', fontWeight: '900' }]}>
+      {foeMax > 3 ? `${ENEMY_HEART}${foeHearts}` : heartsOf({ health: foeHearts, maxHealth: foeMax }, ENEMY_HEART)}
+    </Label>
+  );
   const level = <LevelBar progression={progression} color={themeColor} short={!sideways && width < 420} />;
   const pause = (
     <Pressable
@@ -153,6 +162,7 @@ const styles = StyleSheet.create({
   pip: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   roundBadgeText: { color: '#fff', fontSize: 14, lineHeight: 18, fontWeight: '900', letterSpacing: 0.5 },
   suddenDeathText: { color: '#ff4d6d' },
+  clock: { fontSize: 17, lineHeight: 20 },
   hearts: { fontSize: 17, lineHeight: 26 },
   smallHearts: { fontSize: 13 },
   pauseBtn: {
