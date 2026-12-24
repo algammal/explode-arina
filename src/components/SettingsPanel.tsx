@@ -36,7 +36,8 @@ export const SettingsPanel: React.FC<Props> = ({ settings, rank, firstTab, onCha
   const wide = width >= 600; // preview beside the choices
   return (
     <View style={[overlayStyles.dim, clearOf(insets, 10)]}>
-      <View style={[overlayStyles.card, styles.panel, { maxWidth: wide ? 620 : 400, maxHeight: height - 20 - insets.top - insets.bottom }]}>
+      {/* The same height for every tab, so that nothing moves under a finger */}
+      <View style={[overlayStyles.card, styles.panel, { maxWidth: wide ? 620 : 400, height: Math.min(wide ? 520 : 640, height - 20 - insets.top - insets.bottom) }]}>
         <View style={styles.tabs} accessibilityRole="tablist">
           {TABS.map(t => (
             <Pressable
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
   tabOpen: { backgroundColor: '#ff9933' },
   tabText: { color: 'rgba(255,255,255,0.8)', fontSize: 16, fontWeight: '800' },
   tabTextOpen: { color: '#1d1a33' },
-  body: { width: '100%', gap: 10, flexShrink: 1 },
+  body: { width: '100%', gap: 10, flex: 1, minHeight: 0 },
   sideBySide: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   scroll: { flexGrow: 0, flexShrink: 1 },
   scrollBeside: { flexGrow: 1, flexBasis: 0, maxHeight: '100%' },

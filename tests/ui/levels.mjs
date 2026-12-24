@@ -81,7 +81,12 @@ try {
     await shot(page, `${name}-locked`);
     await page.getByRole('radio', { name: 'Rainbow border, locked until level 20' }).scrollIntoViewIfNeeded();
     await shot(page, `${name}-locked-end`);
-    await page.getByRole('tab', { name: 'Arena' }).click();
+    const places = [];
+    for (const tab of ['Sound', 'Character', 'Arena']) {
+      await page.getByRole('tab', { name: tab }).click();
+      places.push(JSON.stringify([await page.getByRole('tab', { name: 'Sound' }).boundingBox(), await page.getByRole('button', { name: 'DONE' }).boundingBox()]));
+    }
+    assert.equal(new Set(places).size, 1, `tabs and DONE stay in place: ${places}`);
     for (const what of ['Cyber City, locked until level 4', 'Volcanic Arena, locked until level 8', 'Ice bomb, locked until level 5']) await page.getByRole('radio', { name: what }).click({ force: true });
     await shot(page, `${name}-arena`);
     await page.getByRole('button', { name: 'DONE' }).click();

@@ -23,7 +23,7 @@ export const ProgressPanel: React.FC<{ career: Career; progression: ProgressionS
   const number = currentChallenge(career, level);
   return (
     <View style={[overlayStyles.dim, clearOf(insets, 10)]}>
-      <View style={[overlayStyles.card, styles.panel, { maxHeight: height - 20 - insets.top - insets.bottom }]}>
+      <View style={[overlayStyles.card, styles.panel, { height: Math.min(640, height - 20 - insets.top - insets.bottom) }]}>
         <View style={styles.tabs} accessibilityRole="tablist">
           {(['Levels', 'Trophies'] as const).map(t => (
             <Pressable key={t} accessibilityRole="tab" aria-selected={t === tab} onPress={() => { playSound('click'); setTab(t); }} style={[styles.tab, t === tab && styles.tabOpen]}>
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   tabOpen: { backgroundColor: '#ff9933' },
   tabText: { color: 'rgba(255,255,255,0.8)', fontSize: 16, fontWeight: '800' },
   tabTextOpen: { color: '#1d1a33' },
-  scroll: { width: '100%', flexGrow: 0, flexShrink: 1 },
+  scroll: { width: '100%', flex: 1 },
   content: { gap: 6, paddingVertical: 2 },
   bar: { flexDirection: 'row', marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)' },
