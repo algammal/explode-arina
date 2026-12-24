@@ -44,6 +44,9 @@ export const XP_AWARDS = {
   DESTROY_BLOCK:   10,
   COLLECT_PICKUP:  20,
   WIN_MATCH:      200,
+  /** A lost game pays by the second, so losing on purpose is never the quick way up. */
+  LOSS_PER_SECOND:  1,
+  LOSS_MAX:       100,
 } as const;
 
 // ─── XP per level (index = level, value = xp needed TO REACH next level) ─────

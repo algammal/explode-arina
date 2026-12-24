@@ -10,3 +10,12 @@ export const PICKUP_COLORS: Record<PickupType, string> = {
   SPEED:        '#facc15', // yellow
   EXTRA_BOMB:   '#3b82f6', // blue
 };
+
+/** What each one does, in the words used on the board and in the help. */
+export const PICKUP_INFO: Record<PickupType, { name: string; about: string }> = {
+  EXTRA_BOMB:   { name: 'Extra bomb', about: 'One more bomb at the same time' },
+  BOMB_RANGE:   { name: 'Bigger blast', about: 'Your bombs reach one tile further' },
+  SPEED:        { name: 'Speed', about: 'You walk faster' },
+  BOMB_CONTROL: { name: 'Remote', about: 'Your bombs wait until you press BOOM' },
+  EXTRA_LIFE:   { name: 'Extra life', about: 'All hearts back when you run out' },
+};

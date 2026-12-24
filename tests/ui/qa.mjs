@@ -115,7 +115,7 @@ try {
   page = await match(390, 664);
   await page.evaluate(() => { game.progression.xp = 685; });
   await give(page, 'SPEED');
-  await page.waitForFunction(() => /Speed Up![\s\S]*Level Up!/.test(document.body.innerText));
+  await page.waitForFunction(() => /You walk faster[\s\S]*Level Up!/.test(document.body.innerText));
   await page.reload();
   await page.getByText('LV 2').waitFor();
   assert.match(await text(page), /5 \/ 1400 XP/);

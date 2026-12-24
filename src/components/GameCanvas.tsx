@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Animated, Image } from 'react-native';
 import { CONFIG, Ease } from '../game/config';
 import { Challenge, countOf } from '../game/config/goals';
-import { CellType, Bomb, Explosion, Pickup, PickupType } from '../game/types';
+import { CellType, Bomb, Explosion, Pickup } from '../game/types';
 import { gameState, resetGameState } from '../game/engine/GameState';
 import { blastTiles } from '../game/engine/blast';
 import { update } from '../game/engine/GameLoop';
@@ -16,24 +16,20 @@ import { createEffects, flashStrength } from './boardEvents';
 import { blastOpacity, bombScale, floatAt, shake } from './motion';
 import { useReduceMotion } from './useReduceMotion';
 import { HUD } from './HUD';
+import { inputState } from '../game/engine/Input';
+import { isComputer } from './isComputer';
 import { gameNow, isPaused } from '../game/engine/clock';
 import { BoardLayout } from './boardLayout';
 import { saveProgress } from '../game/engine/Progress';
 import { BombSkin, LookId } from '../game/engine/Settings';
 import { BombArt, BOMBS, FIRE, LOOKS, PICKUPS, SHADOW } from '../game/assets/boardArt';
-import { MatchProgress } from '../game/engine/MatchProgress';
-import { PICKUP_COLORS } from '../game/config/pickupStyle';
-
-const PICKUP_LABEL: Record<PickupType, string> = {
-  EXTRA_LIFE:   '+1 Life',
-  BOMB_RANGE:   'Range +1',
-  BOMB_CONTROL: 'Bomb RC!',
-  SPEED:        'Speed Up!',
-  EXTRA_BOMB:   '+1 Bomb',
-};
+import { matchLine, MatchProgress } from '../game/engine/MatchProgress';
+import { PICKUP_COLORS, PICKUP_INFO } from '../game/config/pickupStyle';
 
 // The blast that decides a game is seen for a moment before the board goes dark.
 const SHOW_ENDING_MS = 650;
+
+interface Notice { text: string; about?: string; at: number }
 
 interface Props {
   characterId: string;
@@ -71,7 +67,9 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
 
   const [, setTick] = useState(0);
   const [status, setStatus] = useState(gameState.status);
-  const [pickupNotif, setPickupNotif] = useState<string | null>(null);
+  const [pickupNotif, setPickupNotif] = useState<Notice[]>([]);
+  const [noticeLow, setNoticeLow] = useState(false);
+  const earlyBombAt = useRef(-Infinity);
   const lastTimeRef = useRef(Date.now());
   const notifOpacity = useRef(new Animated.Value(0)).current;
   const savedXp = useRef({ level: gameState.progression.level, xp: gameState.progression.xp });
@@ -79,16 +77,17 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
   const matchEndFired = useRef(false);
   const prevHasBombControl = useRef(false); // some characters start with the remote, and its button must show too
 
-  const notices = useRef<{ text: string; at: number }[]>([]);
-  const notify = (text: string) => {
+  const notices = useRef<Notice[]>([]);
+  const notify = (text: string, about?: string) => {
     // Two messages close together share the space instead of the second hiding the first.
     const at = Date.now();
-    notices.current = [...notices.current.filter(n => at - n.at < 900), { text, at }].slice(-2);
-    setPickupNotif(notices.current.map(n => n.text).join('\n'));
+    notices.current = [...notices.current.filter(n => at - n.at < 900), { text, about, at }].slice(-2);
+    setPickupNotif(notices.current);
+    setNoticeLow(gameState.player.position.y < CONFIG.GRID_HEIGHT / 2); // at the edge away from the player
     notifOpacity.stopAnimation();
     Animated.sequence([
       Animated.timing(notifOpacity, { toValue: 1, duration: 150, useNativeDriver: true }),
-      Animated.delay(1100),
+      Animated.delay(about ? 1700 : 1100),
       Animated.timing(notifOpacity, { toValue: 0, duration: 400, useNativeDriver: true }),
     ]).start();
   };
@@ -105,6 +104,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
       lastTimeRef.current = now;
       frameId = requestAnimationFrame(loop);
       if (isPaused()) return;
+      // The bomb button does nothing yet during 3-2-1, and says so.
+      if (gameState.status === 'COUNTDOWN' && inputState.wantsToPlaceBomb) earlyBombAt.current = gameNow();
       update(dt);
 
       effects.watch(gameNow());
@@ -113,7 +114,8 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
       // Pickup notification
       if (gameState.lastPickup && gameState.lastPickup.id !== lastPickupId.current) {
         lastPickupId.current = gameState.lastPickup.id;
-        notify(PICKUP_LABEL[gameState.lastPickup.type]);
+        const { name, about } = PICKUP_INFO[gameState.lastPickup.type];
+        notify(name, about);
       }
 
       // Keep XP as soon as it is earned, so closing or refreshing never loses it
@@ -169,6 +171,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
         enemy={gameState.enemies[0]}
         progression={gameState.progression}
         matchProgress={matchProgress}
+        winner={status === 'VICTORY' ? 'PLAYER' : status === 'GAME_OVER' ? 'ENEMY' : null}
         themeColor={arenaTheme.ambientGlow}
         width={hudWidth}
         sideways={hudBeside}
@@ -212,6 +215,7 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
             art={BOMBS[bomb.owner === 'player' ? bombSkin : 'classic']}
             cellSize={cellSize}
             now={now}
+            inFront={[gameState.player, ...gameState.enemies].some(a => !a.isDead && Math.abs(a.position.x - bomb.position.x) < 0.5 && Math.abs(a.position.y - bomb.position.y) < 0.5)}
           />
         ))}
 
@@ -240,7 +244,13 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
             <Text style={[styles.countdownText, { color: arenaTheme.ambientGlow }]}>
               {gameState.countdown > 0 ? gameState.countdown : 'FIGHT!'}
             </Text>
+            <Text style={styles.matchLine}>{matchLine(matchProgress)}</Text>
             {goal.challenge && <Text style={styles.challenge}>🎯 {goal.challenge.text}</Text>}
+            <Text style={styles.hint}>
+              {now - earlyBombAt.current < 1200 ? '💣 Bombs work after FIGHT!'
+                : !learning ? ' '
+                : isComputer ? 'Arrows or WASD to move  ·  Space for a bomb' : 'Left thumb slides to move  ·  tap BOMB'}
+            </Text>
           </View>
         )}
 
@@ -269,8 +279,17 @@ export const GameCanvas: React.FC<Props> = ({ characterId, look, bomb: bombSkin,
         )}
 
         {/* Level-up / pickup notification */}
-        <Animated.View style={[styles.notifContainer, { opacity: notifOpacity }]}>
-          {pickupNotif && <Text style={[styles.notifText, { color: arenaTheme.ambientGlow }]}>{pickupNotif}</Text>}
+        <Animated.View pointerEvents="none" style={[styles.notifContainer, noticeLow ? { bottom: 4 } : { top: 26 }, { opacity: notifOpacity }]}>
+          {pickupNotif.length > 0 && (
+            <View style={styles.notif}>
+              {pickupNotif.map(n => (
+                <React.Fragment key={`${n.at}-${n.text}`}>
+                  <Text style={[styles.notifText, { color: arenaTheme.ambientGlow }]}>{n.text}</Text>
+                  {n.about && <Text style={styles.notifAbout}>{n.about}</Text>}
+                </React.Fragment>
+              ))}
+            </View>
+          )}
         </Animated.View>
       </View>
     </View>
@@ -288,16 +307,35 @@ const Marker: React.FC<{ label: string; color: string; at: { x: number; y: numbe
   </View>
 );
 
-const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: number }> = ({ bomb, art, cellSize, now }) => {
+const DROP_MS = 600;
+
+/** `inFront`: somebody stands on it, and must not hide it. */
+const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: number; inFront: boolean }> = ({ bomb, art, cellSize, now, inFront }) => {
   const placedAt = useRef(now).current;
   const left = bomb.timer / CONFIG.BOMB_TIMER;
   const lampOn = now % 500 < 250;
   const picture = bomb.controlled ? art.remote : left < 0.33 ? art.hot : left < 0.66 ? art.warm : art.calm;
+  const drop = (now - placedAt) / DROP_MS;
+  const ring = cellSize * (1 + 1.6 * drop);
   const spark = cellSize * (0.2 + 0.07 * Math.sin(now / 45));
   return (
+    <>
+    {/* The enemy's bombs stand on a pink disc, with a ring that spreads when they are laid */}
+    {bomb.owner === 'enemy' && (
+      <View
+        testID="enemy-bomb" pointerEvents="none"
+        style={{ position: 'absolute', zIndex: 6, left: bomb.position.x * cellSize, top: bomb.position.y * cellSize, width: cellSize, height: cellSize, borderRadius: cellSize / 2, backgroundColor: 'rgba(255,77,109,0.35)', borderWidth: 2, borderColor: '#ff4d6d' }}
+      />
+    )}
+    {bomb.owner === 'enemy' && drop < 1 && (
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', zIndex: 12, left: (bomb.position.x + 0.5) * cellSize - ring / 2, top: (bomb.position.y + 0.5) * cellSize - ring / 2, width: ring, height: ring, borderRadius: ring / 2, borderWidth: 3, borderColor: '#ff4d6d', opacity: 1 - drop }}
+      />
+    )}
     <View
       style={{
-        position: 'absolute', zIndex: 8, width: cellSize, height: cellSize,
+        position: 'absolute', zIndex: inFront ? 12 : 8, width: cellSize, height: cellSize,
         left: bomb.position.x * cellSize, top: bomb.position.y * cellSize,
         transform: [{ scale: bombScale(now - placedAt, bomb.timer, CONFIG.BOMB_TIMER, bomb.controlled) }],
       }}
@@ -315,6 +353,7 @@ const BombView: React.FC<{ bomb: Bomb; art: BombArt; cellSize: number; now: numb
         <View style={{ position: 'absolute', width: cellSize / 5, height: cellSize / 5, borderRadius: cellSize / 10, backgroundColor: '#ff3b4e', left: cellSize * 41 / 48 - cellSize / 10, top: cellSize * 7 / 48 - cellSize / 10 }} />
       )}
     </View>
+    </>
   );
 };
 
@@ -407,6 +446,8 @@ const styles = StyleSheet.create({
     textShadowRadius: 12,
   },
   challenge: { color: '#fff', fontSize: 16, fontWeight: '800', textAlign: 'center', paddingHorizontal: 20, lineHeight: 22 },
+  matchLine: { color: '#ffe14a', fontSize: 16, fontWeight: '900', textAlign: 'center', paddingHorizontal: 16, lineHeight: 22 },
+  hint: { color: 'rgba(255,255,255,0.85)', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 16, lineHeight: 20, marginTop: 8 },
   count: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center', zIndex: 60 },
   countText: { color: '#fff', fontSize: 14, lineHeight: 20, fontWeight: '900', paddingHorizontal: 9, borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(20,15,34,0.82)' },
   marker: { position: 'absolute', alignItems: 'center', zIndex: 210 },
@@ -414,21 +455,17 @@ const styles = StyleSheet.create({
   markerText: { color: '#1d1a33', fontSize: 12, fontWeight: '900', letterSpacing: 0.5, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
   notifContainer: {
     position: 'absolute',
-    top: '20%',
     left: 0,
     right: 0,
     alignItems: 'center',
     zIndex: 300,
   },
   notifText: {
-    fontSize: 22,
+    fontSize: 17,
     textAlign: 'center',
     fontWeight: '900',
     letterSpacing: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(30,22,48,0.88)', // readable on a light floor
   },
+  notif: { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: 'rgba(30,22,48,0.88)' }, // readable on a light floor
+  notifAbout: { color: '#fff', fontSize: 13, fontWeight: '700', textAlign: 'center', lineHeight: 19 },
 });

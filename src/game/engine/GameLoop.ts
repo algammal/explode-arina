@@ -289,6 +289,7 @@ export function update(dtMs: number) {
         player.isDead = true;
         player.animState = 'dead';
         gameState.status = 'GAME_OVER';
+        awardXP(Math.min(XP_AWARDS.LOSS_MAX, Math.round(gameState.tally.ms / 1000) * XP_AWARDS.LOSS_PER_SECOND));
       }
     }
   }

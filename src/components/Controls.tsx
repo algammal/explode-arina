@@ -12,6 +12,8 @@ import { noBrowserGestures, touchHandlers, TouchPoint } from './touch';
 interface Props {
   hasBombControl?: boolean;
   themeColor?: string;
+  /** Height left under the board: a tall phone gets bigger controls. */
+  free?: number;
   /** Joystick and buttons sit beside the board instead of below it. */
   sideways?: boolean;
   /** Joystick and buttons sit together right of the board. */
@@ -29,6 +31,7 @@ const REACH = 44;
 
 export const Controls: React.FC<Props> = ({
   hasBombControl = false,
+  free = 0,
   themeColor = '#00d4ff',
   sideways = false,
   desktop = false,
@@ -41,9 +44,12 @@ export const Controls: React.FC<Props> = ({
   const narrow = width < 480;
   // A computer has the room for bigger controls, except in a very low or narrow window.
   const big = isComputer && !sideways && !narrow;
-  const stick = desktop ? 170 : big ? 160 : 120;
-  const bomb = desktop ? 120 : big ? 110 : 84;
-  const boom = desktop ? 88 : big ? 74 : 64;
+  // The three together must leave room for the edges and the gaps between them.
+  const fits = (width - 82) / (120 + 84 + 64);
+  const grow = isComputer || sideways || !narrow ? 1 : fits < 1 ? Math.max(0.85, fits) : Math.max(1, Math.min(1.25, fits, (free - 60) / 120));
+  const stick = desktop ? 170 : big ? 160 : Math.round(120 * grow);
+  const bomb = desktop ? 120 : big ? 110 : Math.round(84 * grow);
+  const boom = desktop ? 88 : big ? 74 : Math.round(64 * grow);
   // On a phone the joystick can be used from anywhere in the lower left, also over the board. It
   // stays clear of the top bar, and the buttons lie on top of it.
   const zone = isComputer ? null : {

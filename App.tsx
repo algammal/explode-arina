@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { GameCanvas } from './src/components/GameCanvas';
 import { SpritePreloader } from './src/components/SpritePreloader';
-import { boardLayout } from './src/components/boardLayout';
+import { boardLayout, HUD_HEIGHT } from './src/components/boardLayout';
 import { GameResult, PauseOverlay, ResultOverlay } from './src/components/Overlays';
 import { Controls } from './src/components/Controls';
 import { isComputer } from './src/components/isComputer';
@@ -24,6 +24,8 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings, VOLUMES } from 
 import { playSound, prepareSounds, setVolume } from './src/audio/player';
 import { plainDress } from './src/game/assets/characterSprites';
 import { PLAYABLE } from './src/game/config/characters';
+import { xpParts } from './src/game/engine/xpParts';
+import { HelpPanel } from './src/components/HelpPanel';
 import { ProgressPanel } from './src/components/ProgressPanel';
 import { allowed, lockedUntil, UNLOCKS } from './src/game/config/unlocks';
 import { CHALLENGES, challengeXp, TROPHIES } from './src/game/config/goals';
@@ -58,7 +60,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null); // null until read
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null); // null = closed
   const [progressOpen, setProgressOpen] = useState(false);
-  const panelOpen = settingsTab !== null || progressOpen;
+  const [helpOpen, setHelpOpen] = useState(false);
+  const panelOpen = settingsTab !== null || progressOpen || helpOpen;
   const [career, setCareer] = useState<Career | null>(null); // null until read
   // The end of a game is reported by a timer that was started long before, so it reads this.
   const latestCareer = useRef<Career | null>(null);
@@ -116,7 +119,7 @@ export default function App() {
     changeSettings({ ...settings, sound: !settings.sound });
     playSound('click');
   }, [settings, changeSettings]);
-  const closePanel = useCallback(() => { setSettingsTab(null); setProgressOpen(false); }, []);
+  const closePanel = useCallback(() => { setSettingsTab(null); setProgressOpen(false); setHelpOpen(false); }, []);
 
   const pause = useCallback(() => {
     // Nothing to pause once the game is decided.
@@ -211,6 +214,7 @@ export default function App() {
         won,
         matchWon,
         xpEarned: gameState.progression.xpEarnedThisMatch,
+        xpFrom: xpParts(gameState.progression.xpEarnedThisMatch, tally, won, recorded.challenge ? challengeXp(recorded.challenge) : 0),
         challenge: recorded.challenge ? { text: CHALLENGES[recorded.challenge - 1].text, xp: challengeXp(recorded.challenge) } : null,
         level: level > seenLevel ? level : null,
         unlocks,
@@ -267,9 +271,11 @@ export default function App() {
             sound={sound} onToggleSound={toggleSound}
             dress={dress} name={name} topInset={TOP_INSET}
             goal={challenge ? `🎯 ${challenge}` : next ? `Level ${next.level}: ${next.name}` : 'Everything unlocked'}
+            onHelp={() => { playSound('click'); setHelpOpen(true); }}
             onProgress={() => { playSound('click'); if (career) setProgressOpen(true); }}
           />
           {progressOpen && career && <ProgressPanel career={career} progression={progression} onClose={closePanel} />}
+          {helpOpen && <HelpPanel onClose={closePanel} />}
           {settingsTab && mine && <SettingsPanel settings={mine} rank={rank} firstTab={settingsTab} onChange={changeSettings} onClose={closePanel} />}
         </>
       ) : (
@@ -296,7 +302,7 @@ export default function App() {
             layout.desktop ? [styles.controlsRight, { left: (width + layout.width) / 2 }]
               : layout.sideways ? [styles.controlsBeside, { left: insets.left, right: insets.right, bottom: 8 + insets.bottom }] : styles.controlsArea
           }>
-            <Controls hasBombControl={hasBombControl} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !ended} />
+            <Controls hasBombControl={hasBombControl} free={height - insets.top - insets.bottom - TOP_INSET - HUD_HEIGHT - layout.height} sideways={layout.sideways} desktop={layout.desktop} topInset={TOP_INSET} insets={insets} active={!paused && !ended} />
           </View>
           {paused && <PauseOverlay costly={matchBegun(matchProgress)} onResume={resume} onExit={exitMatch} sound={sound} onToggleSound={toggleSound} />}
           {ended && <ResultOverlay result={ended.result} progression={progression} onContinue={handleContinue} />}

@@ -37,6 +37,7 @@ try {
     assert.ok(pause.y + pause.height <= zone.y || pause.x >= zone.x + zone.width, `${name}: the zone covers the pause button`);
 
     for (const [x, y] of [[zone.x + 30, zone.y + 12], [zone.width * 0.55, height - 70], [40, height - 20]]) {
+      await page.waitForTimeout(500); // the last swipe is remembered for 250 ms, and its step has to end
       await page.evaluate(() => { game.player.position = { x: 1, y: 1 }; game.player.targetPosition = { x: 1, y: 1 }; });
       await touch('touchStart', { x, y, id: 1 });
       await page.waitForFunction(([x, y]) => {

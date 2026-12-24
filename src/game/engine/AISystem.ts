@@ -338,13 +338,16 @@ export function tickAI(enemy: Enemy, now: number): void {
       return true;
     }, enemy.movingDirection);
     nextStep = path[0] ?? null;
+    // Beside the player is close enough: on the same tile it would hide them.
+    const taken = (p: GridPosition) => [pPos, player.targetPosition].some(t => t.x === p.x && t.y === p.y);
+    if (nextStep && taken(nextStep)) nextStep = null;
 
     // Stuck recovery — pick any safe adjacent tile
     if (!nextStep || enemy.stuckCounter > 8) {
       const DIRS: [number,number][] = [[0,-1],[0,1],[-1,0],[1,0]];
       const options = DIRS
         .map(([dx, dy]) => ({ x: ePos.x + dx, y: ePos.y + dy }))
-        .filter(p => isWalkable(p.x, p.y) && !danger.has(key(p.x, p.y)));
+        .filter(p => isWalkable(p.x, p.y) && !danger.has(key(p.x, p.y)) && !taken(p));
       if (options.length) {
         nextStep = options[Math.floor(Math.random() * options.length)];
         enemy.stuckCounter = 0;

@@ -5,6 +5,7 @@ import { playSound } from '../audio/player';
 import { Unlock } from '../game/config/unlocks';
 import { Trophy } from '../game/config/goals';
 import { LevelBar } from './LevelBar';
+import { XpPart } from '../game/engine/xpParts';
 import { UnlockIcon } from './UnlockIcon';
 import { Insets, useSafeInsets } from './useSafeInsets';
 
@@ -12,6 +13,7 @@ export interface GameResult {
   won: boolean;
   reason: string;
   xpEarned: number;
+  xpFrom: XpPart[];
   /** Set when this game decided the whole match. */
   matchWon: boolean | null;
   /** What Continue leads to, e.g. "Round 1 · Game 2". */
@@ -94,7 +96,8 @@ export const ResultOverlay: React.FC<{
           {challenge && <Reward icon="🎯" small={`CHALLENGE DONE  ·  +${challenge.xp} XP`} text={challenge.text} />}
           {trophies.map(t => <Reward key={t.id} icon={t.icon} small="TROPHY" text={t.name} />)}
           <Text style={overlayStyles.xp}>+{result.xpEarned} XP this game</Text>
-          <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" /></View>
+          {result.xpFrom.length > 0 && <Text style={overlayStyles.xpFrom}>{result.xpFrom.map(p => `${p.name} ${p.xp}`).join('  ·  ')}</Text>}
+          <View style={overlayStyles.level}><LevelBar progression={progression} color="#ff9933" gained={result.xpEarned} /></View>
         </ScrollView>
         <BigButton label="CONTINUE" onPress={onContinue} />
         {!low && <Text style={overlayStyles.small}>{result.next}</Text>}
@@ -137,6 +140,7 @@ export const overlayStyles = StyleSheet.create({
   rewardSmall: { color: '#ffcf8f', fontSize: 11, fontWeight: '800', letterSpacing: 0.5, lineHeight: 15 },
   rewardText: { color: '#fff', fontSize: 16, fontWeight: '800', lineHeight: 21 },
   xp: { color: '#ffb45c', fontSize: 20, fontWeight: '900' },
+  xpFrom: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '700', textAlign: 'center', lineHeight: 18, marginTop: -6 },
   level: { flexDirection: 'row', width: '100%' },
   button: {
     width: '100%', minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',

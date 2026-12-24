@@ -32,9 +32,10 @@ interface Props {
   /** One line under the level: the challenge to do now, or what comes next. */
   goal: string;
   onProgress: () => void;
+  onHelp: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset, goal, onProgress }) => {
+export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, ready, onStart, onSettings, sound, onToggleSound, onCharacter, dress, name, topInset, goal, onProgress, onHelp }) => {
   const totalMatches = stats.matchesWon + stats.matchesLost;
   const winRate = totalMatches > 0 ? Math.round((stats.matchesWon / totalMatches) * 100) : 0;
 
@@ -116,7 +117,11 @@ export const HomeScreen: React.FC<Props> = ({ stats, lastResult, progression, re
         <Text style={styles.startBtnText}>{ready ? '▶  START' : 'LOADING…'}</Text>
       </Pressable>
 
-      {!veryLow && <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>}
+      <Pressable onPress={onHelp} accessibilityRole="button" accessibilityLabel="How to play" hitSlop={6} style={({ pressed }) => [styles.help, pressed && { opacity: 0.6 }]}>
+        <Text allowFontScaling={false} style={styles.helpText}>❔ How to play</Text>
+        {!low && !isComputer && <Text style={styles.keysText}>Left thumb slides to move  ·  tap BOMB</Text>}
+      </Pressable>
+      {!low && <Text style={styles.rulesText}>Win 2 games in a round to take the match.{'\n'}1-1 escalates to another round, then sudden death.</Text>}
       {isComputer && !low && (
         <Text style={styles.keysText}>
           Move: arrows or WASD   ·   Bomb: Space   ·   Remote: Shift   ·   Pause: Esc   ·   Sound: M{'\n'}Enter begins the match
@@ -223,14 +228,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.8,
     shadowRadius: 20,
     elevation: 10,
-    marginBottom: 20,
+    marginBottom: 10,
   },
+  help: { alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingHorizontal: 14, marginBottom: 4 },
+  helpText: { color: '#ffb45c', fontSize: 15, fontWeight: '800' },
   startBtnPressed: { transform: [{ scale: 0.95 }] },
   startBtnText: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 3 },
-  keysText: { color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center', lineHeight: 24, marginTop: 16 },
+  keysText: { color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center', lineHeight: 24, marginTop: 6 },
   rulesText: {
-    color: 'rgba(255,255,255,0.35)',
-    fontSize: 11,
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 12,
     textAlign: 'center',
     lineHeight: 16,
   },

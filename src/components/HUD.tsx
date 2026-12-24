@@ -5,7 +5,7 @@ import { HUD_HEIGHT, SIDEWAYS_HUD_HEIGHT } from './boardLayout';
 import { playSound } from '../audio/player';
 import { RemoteIcon } from './RemoteIcon';
 import { LevelBar } from './LevelBar';
-import { MatchProgress } from '../game/engine/MatchProgress';
+import { MatchProgress, RoundWinner } from '../game/engine/MatchProgress';
 import { PICKUP_COLORS } from '../game/config/pickupStyle';
 
 interface Props {
@@ -13,6 +13,8 @@ interface Props {
   enemy: Enemy;
   progression: ProgressionState;
   matchProgress: MatchProgress;
+  /** Who won the game on the screen, once it is over: their circle fills at once. */
+  winner?: RoundWinner | null;
   themeColor?: string;
   width: number;
   /** Stacked version for the space beside the board. */
@@ -26,22 +28,23 @@ const EMPTY_HEART = '🖤';
 const ENEMY_COLOR = '#ff4d6d';
 const ROUND_WINS_TO_CLINCH = 2;
 
-export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchProgress, themeColor = '#00d4ff', width, sideways, onPause }) => {
+export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchProgress, winner, themeColor = '#00d4ff', width, sideways, onPause }) => {
   const heartsOf = ({ health, maxHealth }: { health: number; maxHealth: number }, full: string) =>
     Array.from({ length: maxHealth }, (_, i) => (i < health ? full : EMPTY_HEART)).join('');
   const small = width < 250;
   const isSuddenDeath = matchProgress.leg === 3;
+  const needed = isSuddenDeath ? 1 : ROUND_WINS_TO_CLINCH;
   const gameInRound = matchProgress.legScore.playerWins + matchProgress.legScore.enemyWins + 1;
 
   const you = (
     <View style={styles.scoreSide}>
       <Label style={[styles.scoreSideLabel, { color: themeColor }]}>YOU</Label>
-      <PipRow wins={matchProgress.legScore.playerWins} color={themeColor} />
+      <PipRow of={needed} wins={matchProgress.legScore.playerWins + (winner === 'PLAYER' ? 1 : 0)} color={themeColor} />
     </View>
   );
   const enemy = (
     <View style={styles.scoreSide}>
-      <PipRow wins={matchProgress.legScore.enemyWins} color={ENEMY_COLOR} reverse />
+      <PipRow of={needed} wins={matchProgress.legScore.enemyWins + (winner === 'ENEMY' ? 1 : 0)} color={ENEMY_COLOR} reverse />
       <Label style={[styles.scoreSideLabel, { color: ENEMY_COLOR }]}>ENEMY</Label>
     </View>
   );
@@ -104,8 +107,8 @@ export const HUD: React.FC<Props> = ({ player, enemy: foe, progression, matchPro
 const Label: React.FC<TextProps> = props => <Text allowFontScaling={false} numberOfLines={1} {...props} />;
 
 /** Filled/unfilled win-pips, like a classic best-of-N scoreboard. */
-const PipRow: React.FC<{ wins: number; color: string; reverse?: boolean }> = ({ wins, color, reverse }) => {
-  const pips = Array.from({ length: ROUND_WINS_TO_CLINCH }, (_, i) => i < wins);
+const PipRow: React.FC<{ of: number; wins: number; color: string; reverse?: boolean }> = ({ of, wins, color, reverse }) => {
+  const pips = Array.from({ length: of }, (_, i) => i < wins);
   const ordered = reverse ? [...pips].reverse() : pips;
   return (
     <View style={styles.pipRow}>

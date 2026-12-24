@@ -12,6 +12,7 @@ const SPRITE_SCALE = 1.8;
 // The feet in a sprite frame (159 of 192 px, see scripts/sprites.mjs) stand low on the tile.
 const FEET_IN_FRAME = 159 / 192;
 const FEET_IN_TILE = 0.9;
+const LOST_HEART_MS = 1000;
 
 interface Props {
   actor: Player | Enemy;
@@ -27,11 +28,13 @@ export const Actor: React.FC<Props> = ({ actor, dress, cellSize, now, won = fals
   const last = useRef({ health: actor.health, lives, bombs: actor.activeBombs });
   const at = useRef({ hit: null as number | null, bomb: null as number | null, died: null as number | null, won: null as number | null });
   if (actor.health < last.current.health || lives < last.current.lives) at.current.hit = now;
+  const hurt = at.current.hit === null ? 1 : (now - at.current.hit) / LOST_HEART_MS;
   if (actor.activeBombs > last.current.bombs) at.current.bomb = now;
   if (actor.isDead) at.current.died ??= now;
   if (won) at.current.won ??= now;
   last.current = { health: actor.health, lives, bombs: actor.activeBombs };
 
+  const isPlayer = 'lives' in actor;
   const { position, targetPosition } = actor;
   const walking = actor.animState === 'walk'
     || Math.abs(position.x - targetPosition.x) + Math.abs(position.y - targetPosition.y) > 0.01;
@@ -57,7 +60,8 @@ export const Actor: React.FC<Props> = ({ actor, dress, cellSize, now, won = fals
       />
       <View
         style={{
-          position: 'absolute', zIndex: 10, width: size, height: size,
+          position: 'absolute', zIndex: isPlayer ? 11 : 10, width: size, // the player is never hidden by the enemy
+          height: size,
           left: centerX - size / 2, top: ground - size * FEET_IN_FRAME,
           opacity: pose.opacity * blink,
           transformOrigin: `50% ${FEET_IN_FRAME * 100}%`,
@@ -69,6 +73,14 @@ export const Actor: React.FC<Props> = ({ actor, dress, cellSize, now, won = fals
       >
         <CharacterSprite dress={dress} walking={walking && !actor.isDead} facing={actor.facingDirection} size={size} red={pose.red * 0.75} />
       </View>
+      {hurt < 1 && dead === 0 && (
+        <Text
+          allowFontScaling={false} testID="lost-heart"
+          style={[styles.lost, { width: size, left: centerX - size / 2, top: ground - cellSize * (1.9 + 0.7 * hurt), fontSize: Math.max(13, cellSize * 0.42), opacity: Math.min(1, (1 - hurt) * 2.5) }]}
+        >
+          −1 {isPlayer ? '❤️' : '💜'}
+        </Text>
+      )}
       {dead > 0.45 && (
         <Text
           allowFontScaling={false}
@@ -84,5 +96,9 @@ export const Actor: React.FC<Props> = ({ actor, dress, cellSize, now, won = fals
 };
 
 const styles = StyleSheet.create({
-  skull: { position: 'absolute', zIndex: 11, textAlign: 'center' },
+  skull: { position: 'absolute', zIndex: 13, textAlign: 'center' },
+  lost: {
+    position: 'absolute', zIndex: 14, textAlign: 'center', color: '#fff', fontWeight: '900',
+    textShadowColor: '#000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
+  },
 });

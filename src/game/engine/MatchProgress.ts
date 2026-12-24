@@ -56,3 +56,11 @@ export function advanceMatch(progress: MatchProgress, roundWinner: RoundWinner):
     matchWinner: null,
   };
 }
+
+/** What this game means for the match, said before it begins. */
+export function matchLine({ leg, legScore: { playerWins, enemyWins } }: MatchProgress): string {
+  if (leg === 3) return '1–1 again! This game decides the match';
+  if (playerWins > enemyWins) return '1–0: win this one and the match is yours';
+  if (enemyWins > playerWins) return '0–1: win this one to stay in the match';
+  return leg === 2 ? '1–1! New round from 0–0: first to 2 wins' : 'First to 2 wins takes the match';
+}
